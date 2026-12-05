@@ -6,6 +6,8 @@
 # Exit 0 = equal, 1 = drift (listed), 2 = usage.
 set -uo pipefail
 DEST=${1:?usage: vendor-check.sh DEST [UPSTREAM-REPO]}; UP=${2:-}
+DEST=$(cd "$DEST" && pwd) || exit 2
+export LC_ALL=C
 [ -s "$DEST/HWFX-SHA256SUMS" ] && [ -s "$DEST/HWFX-VERSION" ] || { echo "no HWFX-SHA256SUMS/HWFX-VERSION in $DEST" >&2; exit 2; }
 fail=0
 (cd "$DEST" && sha256sum --quiet -c HWFX-SHA256SUMS) || { echo "drift: a file differs from HWFX-SHA256SUMS"; fail=1; }
@@ -17,7 +19,7 @@ if [ -n "$UP" ]; then
   while read -r sum f; do
     [ "$(git -C "$UP" show "$c:$f" | sha256sum | cut -d' ' -f1)" = "$sum" ] || { echo "drift: $f is not upstream $c:$f"; fail=1; }
   done <"$DEST/HWFX-SHA256SUMS"
-  n=$(git -C "$UP" ls-tree -r --name-only "$c" -- lib LICENSE README.md | wc -l); m=$(grep -c -E '  (lib/|LICENSE$|README.md$)' "$DEST/HWFX-SHA256SUMS")
+  n=$(git -C "$UP" ls-tree -r --name-only "$c" -- lib LICENSE README.md tools/vendor-check.sh | wc -l); m=$(grep -c -E '  (lib/|LICENSE$|README.md$|tools/vendor-check.sh$)' "$DEST/HWFX-SHA256SUMS")
   [ "$n" = "$m" ] || { echo "drift: upstream $c has $n loader files, the copy $m"; fail=1; }
 fi
 [ $fail = 0 ] && echo "vendored copy equals $(head -1 "$DEST/HWFX-VERSION")${UP:+ (checked against $UP)}"
