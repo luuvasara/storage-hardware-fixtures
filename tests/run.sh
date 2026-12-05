@@ -16,6 +16,8 @@ for g in tools/examples/*.php; do php "$g" "$W" >/dev/null || bad "generator $g"
 diff -r hosts "$W" >/dev/null && ok "example hosts are what their generators write" || bad "hosts differ from their generators: $(diff -rq hosts "$W" | head -3)"
 php tests/roundtrip.php || fail=1
 HWFX_RT_NEGATIVE=1 php tests/roundtrip.php >/dev/null && bad "round trip control: a changed tree passed" || ok "round trip control: a changed tree fails"
+php tests/hostile-test.php || fail=1
 php tests/capture-test.php || fail=1
+php tests/anonymise-test.php || fail=1
 [ $fail = 0 ] && echo "ALL PASSED" || echo FAILED
 exit $fail

@@ -13,10 +13,26 @@
  *   E: udev property               N: device node under /dev       S: link to the node, under /dev
  * Besides the device directories, the loader makes what the kernel would: /sys/block/<disk>, /sys/bus/<bus>/devices/<dev>,
  * /sys/class/<class>/<dev> and the "subsystem" view of each, and /dev nodes (empty files) with their S: links.
- * Nothing outside $root is written; files already in $root stay unless the host has the same path. PHP 7.2+ (the oldest PHP of Unraid 6.7). */
+ * A host is untrusted input (hosts come from contributors): every path of the manifest and the umockdev file must be relative
+ * (mounts: absolute below the root) without "." or ".." segments, SUBSYSTEM is one name, link targets are relative and must
+ * resolve inside the root, and no file, directory or link is created through a symlink or outside realpath($root); anything
+ * else throws before it is written. Files already in $root stay unless the host has the same path.
+ * PHP 7.2+ (the oldest PHP of Unraid 6.7). */
 
 const HWFX_FORMAT = 1;
 const HWFX_BUSES = ['pci', 'usb', 'scsi', 'nvme-subsystem', 'platform', 'virtio', 'acpi'];
+
+/* a relative path of plain segments: no leading "/", no empty, "." or ".." segment, no NUL */
+function hwfx_relpath(string $p, string $what): string {
+  if ($p === '' || $p[0] === '/' || strpos($p, "\0") !== false) throw new RuntimeException("hwfx: $what: bad path " . json_encode($p));
+  foreach (explode('/', $p) as $seg) if ($seg === '' || $seg === '.' || $seg === '..') throw new RuntimeException("hwfx: $what: bad path " . json_encode($p));
+  return $p;
+}
+
+function hwfx_name(string $n, string $what): string {
+  if (!preg_match('/^[A-Za-z0-9_.:+-]{1,64}$/', $n) || $n === '.' || $n === '..') throw new RuntimeException("hwfx: $what: bad name " . json_encode($n));
+  return $n;
+}
 
 function hwfx_manifest(string $host): array {
   $f = "$host/manifest.json";
@@ -24,17 +40,21 @@ function hwfx_manifest(string $host): array {
   if (!is_array($m)) throw new RuntimeException("hwfx: no readable manifest at $f");
   if (($m['format'] ?? null) !== 'unraid-hardware-fixtures' || (int)($m['format_version'] ?? 0) !== HWFX_FORMAT)
     throw new RuntimeException("hwfx: $f is not format unraid-hardware-fixtures version " . HWFX_FORMAT);
-  foreach ($m['files'] ?? [] as $i => $e) {
-    $p = (string)($e['path'] ?? '');
-    if ($p === '' || strpos($p, '..') !== false || $p[0] === '/') throw new RuntimeException("hwfx: $f: files[$i] has a bad path");
-    if (!is_file("$host/$p")) throw new RuntimeException("hwfx: $f: files[$i] $p is missing");
+  if (!is_array($m['files'] ?? null)) throw new RuntimeException("hwfx: $f has no file list");
+  foreach ($m['files'] as $i => $e) {
+    $p = hwfx_relpath((string)($e['path'] ?? ''), "$f files[$i]");
+    if (isset($e['mount'])) hwfx_relpath(ltrim((string)$e['mount'], '/'), "$f files[$i] mount") && ((string)$e['mount'])[0] === '/' || hwfx_fail("$f files[$i]: mount must be absolute");
+    if (isset($e['layer'])) hwfx_name((string)$e['layer'], "$f files[$i] layer");
+    if (!is_file("$host/$p") || is_link("$host/$p")) throw new RuntimeException("hwfx: $f: files[$i] $p is missing or a link");
   }
   return $m;
 }
 
-/* the files of a kind ("umockdev", "lsblk", "blkid", "smartctl", "unraid-state", ...), as manifest entries */
+function hwfx_fail(string $msg): bool { throw new RuntimeException("hwfx: $msg"); }
+
+/* the files of a kind ("umockdev", "lsblk", "blkid", "unraid-state", ...), as manifest entries */
 function hwfx_files(string $host, string $kind): array {
-  return array_values(array_filter(hwfx_manifest($host)['files'] ?? [], function ($e) use ($kind) { return ($e['kind'] ?? '') === $kind; }));
+  return array_values(array_filter(hwfx_manifest($host)['files'], function ($e) use ($kind) { return ($e['kind'] ?? '') === $kind; }));
 }
 
 function hwfx_text(string $host, string $kind): string {
@@ -61,88 +81,149 @@ function hwfx_blkid(string $host): array {
 }
 
 /* umockdev text -> [path => ['A' => [name => bytes], 'L' => [name => target], 'E' => [k => v], 'N' => node|null, 'S' => [links]]]
- * Records of the same path (a parent recorded with each child) are merged. */
+ * Records of the same path (a parent recorded with each child) are merged. Every name and path is checked here. */
 function hwfx_parse_umockdev(string $text): array {
   $devs = []; $cur = null;
   foreach (explode("\n", $text) as $n => $line) {
-    $line = rtrim($line, "\r");
+    $line = rtrim($line, "\r"); $at = 'umockdev line ' . ($n + 1);
     if ($line === '' || $line[0] === '#') { if ($line === '') $cur = null; continue; }
-    if (strlen($line) < 3 || $line[1] !== ':' || $line[2] !== ' ') throw new RuntimeException('hwfx: umockdev line ' . ($n + 1) . ': no "X: " prefix');
+    if (strlen($line) < 3 || $line[1] !== ':' || $line[2] !== ' ') throw new RuntimeException("hwfx: $at: no \"X: \" prefix");
     $t = $line[0]; $v = substr($line, 3);
     if ($t === 'P') {
-      if (strpos($v, '/devices/') !== 0 || strpos($v, '..') !== false) throw new RuntimeException('hwfx: umockdev line ' . ($n + 1) . ": bad path $v");
+      if (strpos($v, '/devices/') !== 0) throw new RuntimeException("hwfx: $at: path not under /devices/");
+      hwfx_relpath(substr($v, 1), $at);
       $cur = $v; $devs[$cur] = $devs[$cur] ?? ['A' => [], 'L' => [], 'E' => [], 'N' => null, 'S' => []];
       continue;
     }
-    if ($cur === null) throw new RuntimeException('hwfx: umockdev line ' . ($n + 1) . ': no P: line before it');
+    if ($cur === null) throw new RuntimeException("hwfx: $at: no P: line before it");
     switch ($t) {
       case 'A': case 'H': case 'L': case 'E':
         $eq = strpos($v, '=');
-        if ($eq === false) throw new RuntimeException('hwfx: umockdev line ' . ($n + 1) . ': no "="');
+        if ($eq === false) throw new RuntimeException("hwfx: $at: no \"=\"");
         $k = substr($v, 0, $eq); $val = substr($v, $eq + 1);
-        if ($k === '' || strpos($k, '..') !== false || $k[0] === '/') throw new RuntimeException('hwfx: umockdev line ' . ($n + 1) . ": bad name $k");
+        if ($t === 'E') {
+          if (!preg_match('/^[A-Za-z0-9_]+$/', $k)) throw new RuntimeException("hwfx: $at: bad property name");
+          if ($k === 'SUBSYSTEM') hwfx_name($val, "$at SUBSYSTEM");
+          $devs[$cur]['E'][$k] = $val; break;
+        }
+        hwfx_relpath($k, $at);
+        if (isset($devs[$cur]['A'][$k]) && $t === 'L' || isset($devs[$cur]['L'][$k]) && $t !== 'L') throw new RuntimeException("hwfx: $at: $k is both a file and a link");
         if ($t === 'A') $devs[$cur]['A'][$k] = stripcslashes($val);
-        elseif ($t === 'H') $devs[$cur]['A'][$k] = (string)hex2bin(preg_replace('/\s+/', '', $val));
-        elseif ($t === 'L') $devs[$cur]['L'][$k] = $val;
-        else $devs[$cur]['E'][$k] = $val;
+        elseif ($t === 'H') { $b = @hex2bin(preg_replace('/\s+/', '', $val)); if ($b === false) throw new RuntimeException("hwfx: $at: bad hex"); $devs[$cur]['A'][$k] = $b; }
+        else { if ($val === '' || $val[0] === '/') throw new RuntimeException("hwfx: $at: link target must be relative"); $devs[$cur]['L'][$k] = $val; }
         break;
-      case 'N': $devs[$cur]['N'] = explode('=', $v, 2)[0]; break;
-      case 'S': $devs[$cur]['S'][] = $v; break;
-      default: throw new RuntimeException('hwfx: umockdev line ' . ($n + 1) . ": unknown type $t");
+      case 'N': $devs[$cur]['N'] = hwfx_relpath(explode('=', $v, 2)[0], $at); break;
+      case 'S': $devs[$cur]['S'][] = hwfx_relpath($v, $at); break;
+      default: throw new RuntimeException("hwfx: $at: unknown type $t");
     }
   }
   return $devs;
 }
 
-function hwfx_put(string $f, string $v): void {
-  if (!is_dir(dirname($f)) && !@mkdir(dirname($f), 0755, true) && !is_dir(dirname($f))) throw new RuntimeException("hwfx: cannot create " . dirname($f));
+/* lexical normalisation of an absolute path ("a/b/../c" -> "a/c"); null when ".." climbs above "/" */
+function hwfx_norm(string $p): ?string {
+  $o = [];
+  foreach (explode('/', $p) as $seg) {
+    if ($seg === '' || $seg === '.') continue;
+    if ($seg === '..') { if (!$o) return null; array_pop($o); continue; }
+    $o[] = $seg;
+  }
+  return '/' . implode('/', $o);
+}
+
+/* the directory $root/$rel, created one segment at a time; refuses a segment that is a symlink or not a directory, and
+ * checks the result against realpath($root). Returns the absolute path. */
+function hwfx_dir(string $root, string $rel): string {
+  $base = realpath($root);
+  if ($base === false) throw new RuntimeException("hwfx: no root $root");
+  $d = $base;
+  if ($rel !== '') foreach (explode('/', hwfx_relpath($rel, 'directory')) as $seg) {
+    $d .= "/$seg";
+    if (is_link($d)) throw new RuntimeException("hwfx: refusing to go through the symlink $d");
+    if (!file_exists($d) && !@mkdir($d, 0755) && !is_dir($d)) throw new RuntimeException("hwfx: cannot create $d");
+    if (!is_dir($d)) throw new RuntimeException("hwfx: $d is not a directory");
+  }
+  $r = realpath($d);
+  if ($r === false || ($r !== $base && strpos($r, "$base/") !== 0)) throw new RuntimeException("hwfx: $d is outside the root");
+  return $d;
+}
+
+/* write $root/$rel; never through a symlink, never outside the root */
+function hwfx_write(string $root, string $rel, string $v): void {
+  $dir = hwfx_dir($root, dirname($rel) === '.' ? '' : dirname($rel));
+  $f = $dir . '/' . basename($rel);
+  if (is_link($f)) throw new RuntimeException("hwfx: refusing to write through the symlink $f");
+  if (file_exists($f) && !is_file($f)) throw new RuntimeException("hwfx: $f is not a file");
   if (file_put_contents($f, $v) === false) throw new RuntimeException("hwfx: cannot write $f");
 }
 
-function hwfx_link(string $target, string $link): void {
-  if (is_link($link)) return;
-  if (!is_dir(dirname($link))) mkdir(dirname($link), 0755, true);
-  if (!symlink($target, $link)) throw new RuntimeException("hwfx: cannot link $link");
+/* symlink $root/$rel -> $target (relative); the target must resolve (lexically) inside the root */
+function hwfx_symlink(string $root, string $rel, string $target): void {
+  if ($target === '' || $target[0] === '/') throw new RuntimeException("hwfx: link target must be relative: $rel");
+  // as sysfs writes them: "../" segments first, then plain names; a ".." after a name could climb out through another link
+  $segs = explode('/', $target); $i = 0;
+  while ($i < count($segs) && $segs[$i] === '..') $i++;
+  for (; $i < count($segs); $i++) if (in_array($segs[$i], ['', '.', '..'], true)) throw new RuntimeException("hwfx: link $rel: target must be ../ segments then plain names");
+  $base = realpath($root);
+  $dir = hwfx_dir($root, dirname($rel) === '.' ? '' : dirname($rel));
+  $to = hwfx_norm(substr($dir, strlen($base)) . "/$target");
+  if ($to === null) throw new RuntimeException("hwfx: link $rel points outside the root");
+  $l = $dir . '/' . basename($rel);
+  if (is_link($l)) { if (readlink($l) === $target) return; throw new RuntimeException("hwfx: link $l exists with another target"); }
+  if (file_exists($l)) throw new RuntimeException("hwfx: $l exists and is not a link");
+  if (!symlink($target, $l)) throw new RuntimeException("hwfx: cannot link $l");
 }
 
-/* relative path from directory $from to $to (both absolute, under the same root) */
+/* for consumers that write their own extra files (absolute path, made for them): no write through a symlink */
+function hwfx_put(string $f, string $v): void {
+  if (!is_dir(dirname($f)) && !@mkdir(dirname($f), 0755, true) && !is_dir(dirname($f))) throw new RuntimeException("hwfx: cannot create " . dirname($f));
+  if (is_link($f)) throw new RuntimeException("hwfx: refusing to write through the symlink $f");
+  if (file_put_contents($f, $v) === false) throw new RuntimeException("hwfx: cannot write $f");
+}
+
+/* relative path from directory $from to $to (both absolute, below the same root) */
 function hwfx_rel(string $from, string $to): string {
   $a = explode('/', trim($from, '/')); $b = explode('/', trim($to, '/'));
   while ($a && $b && $a[0] === $b[0]) { array_shift($a); array_shift($b); }
-  return str_repeat('../', count($a)) . implode('/', $b);
+  return rtrim(str_repeat('../', count($a)) . implode('/', $b), '/');
 }
 
 function hwfx_build_sys(array $devs, string $root): void {
   foreach ($devs as $p => $d) {
-    $dir = "$root/sys$p";
-    if (!is_dir($dir)) mkdir($dir, 0755, true);
-    foreach ($d['A'] as $k => $v) hwfx_put("$dir/$k", substr($v, -1) === "\n" ? $v : "$v\n");
-    foreach ($d['L'] as $k => $t) hwfx_link($t, "$dir/$k");
+    $rel = 'sys' . $p;
+    hwfx_dir($root, $rel);
+    foreach ($d['A'] as $k => $v) hwfx_write($root, "$rel/$k", substr($v, -1) === "\n" ? $v : "$v\n");
+    foreach ($d['L'] as $k => $t) {
+      hwfx_symlink($root, "$rel/$k", $t);
+      if ($k === 'driver') { $to = hwfx_norm("/$rel/" . dirname($k) . "/$t"); if ($to !== null) hwfx_dir($root, ltrim($to, '/')); }
+    }
     // uevent as the kernel writes it: no SUBSYSTEM line (that is the "subsystem" link), DEVNAME without /dev/
     $ue = '';
     foreach ($d['E'] as $k => $v) if ($k !== 'SUBSYSTEM') $ue .= "$k=" . ($k === 'DEVNAME' && strpos($v, '/dev/') === 0 ? substr($v, 5) : $v) . "\n";
-    if ($d['E']) hwfx_put("$dir/uevent", $ue);
+    if ($d['E']) hwfx_write($root, "$rel/uevent", $ue);
     $sub = $d['E']['SUBSYSTEM'] ?? '';
+    if ($sub === '') continue;
     $name = basename($p);
-    if ($sub !== '') hwfx_link(hwfx_rel($dir, "$root/sys/" . (in_array($sub, HWFX_BUSES, true) ? "bus/$sub" : "class/$sub")), "$dir/subsystem");
+    $view = in_array($sub, HWFX_BUSES, true) ? "sys/bus/$sub" : "sys/class/$sub";
+    hwfx_dir($root, $view);
+    hwfx_symlink($root, "$rel/subsystem", hwfx_rel("/$rel", "/$view"));
     if ($sub === 'block') {
-      if (($d['E']['DEVTYPE'] ?? '') === 'disk') hwfx_link(hwfx_rel("$root/sys/block", $dir), "$root/sys/block/$name");
-      hwfx_link(hwfx_rel("$root/sys/class/block", $dir), "$root/sys/class/block/$name");
-    } elseif ($sub !== '' && in_array($sub, HWFX_BUSES, true)) {
-      hwfx_link(hwfx_rel("$root/sys/bus/$sub/devices", $dir), "$root/sys/bus/$sub/devices/$name");
-    } elseif ($sub !== '') {
-      hwfx_link(hwfx_rel("$root/sys/class/$sub", $dir), "$root/sys/class/$sub/$name");
+      if (($d['E']['DEVTYPE'] ?? '') === 'disk') hwfx_symlink($root, "sys/block/$name", hwfx_rel('/sys/block', "/$rel"));
+      hwfx_symlink($root, "sys/class/block/$name", hwfx_rel('/sys/class/block', "/$rel"));
+    } elseif (in_array($sub, HWFX_BUSES, true)) {
+      hwfx_symlink($root, "sys/bus/$sub/devices/$name", hwfx_rel("/sys/bus/$sub/devices", "/$rel"));
+    } else {
+      hwfx_symlink($root, "sys/class/$sub/$name", hwfx_rel("/sys/class/$sub", "/$rel"));
     }
-    if (isset($d['L']['driver'])) { $drv = realpath($dir . '/' . dirname($d['L']['driver'])) ?: null; if ($drv === null) @mkdir(dirname("$dir/{$d['L']['driver']}"), 0755, true); @mkdir("$dir/{$d['L']['driver']}", 0755, true); }
   }
 }
 
 function hwfx_build_dev(array $devs, string $root): void {
   foreach ($devs as $p => $d) {
     if ($d['N'] === null) continue;
-    $node = "$root/dev/{$d['N']}";
-    if (!is_file($node)) hwfx_put($node, '');
-    foreach ($d['S'] as $s) hwfx_link(hwfx_rel(dirname("$root/dev/$s"), $node), "$root/dev/$s");
+    $node = "dev/{$d['N']}";
+    if (!is_file("$root/$node")) hwfx_write($root, $node, '');
+    foreach ($d['S'] as $s) hwfx_symlink($root, "dev/$s", hwfx_rel(dirname("/dev/$s"), "/$node"));
   }
 }
 
@@ -150,8 +231,8 @@ function hwfx_build_dev(array $devs, string $root): void {
  * names of the manifest's files that have a "mount" path (e.g. "unraid-state"); default: every layer. */
 function hwfx_load(string $host, string $root, array $opt = []): array {
   $m = hwfx_manifest($host);
-  if (file_exists($root) && !is_dir($root)) throw new RuntimeException("hwfx: $root is not a directory");
-  if (!is_dir($root)) mkdir($root, 0755, true);
+  if (is_link($root) || (file_exists($root) && !is_dir($root))) throw new RuntimeException("hwfx: $root is not a directory");
+  if (!is_dir($root) && !mkdir($root, 0755, true)) throw new RuntimeException("hwfx: cannot create $root");
   $layers = $opt['layers'] ?? null;
   $want = function (string $l) use ($layers) { return $layers === null || in_array($l, $layers, true); };
   if ($want('hardware')) {
@@ -163,9 +244,7 @@ function hwfx_load(string $host, string $root, array $opt = []): array {
   }
   foreach ($m['files'] as $e) {
     if (!isset($e['mount']) || !$want((string)($e['layer'] ?? 'hardware'))) continue;
-    $to = (string)$e['mount'];
-    if ($to === '' || $to[0] !== '/' || strpos($to, '..') !== false) throw new RuntimeException("hwfx: bad mount $to");
-    hwfx_put("$root$to", (string)file_get_contents("$host/{$e['path']}"));
+    hwfx_write($root, ltrim((string)$e['mount'], '/'), (string)file_get_contents("$host/{$e['path']}"));
   }
   return $m;
 }

@@ -14,10 +14,11 @@
  * file with the same stand-in. Afterwards each original value is searched for again: one left anywhere = exit 3, and
  * OUT-DIR is removed. Review the result before sharing it; the manifest says what was replaced.
  * --root DIR reads DIR/sys, DIR/dev, DIR/var instead of / (to re-capture a fixture tree); --no-commands runs no command;
- * --keep-ids skips anonymisation (only for tests on trees that hold no real data).
+ * --keep-ids skips anonymisation (only for tests on trees that hold no real data); --from DIR takes lsblk.json, lspci.txt,
+ * blkid.export and smartctl/*.json from DIR instead of running the commands (implies --no-commands).
  * Needs PHP 7.2+ (Unraid 6.7 and later have it). Writes only OUT-DIR. */
 
-$o = ['id' => null, 'root' => '', 'cmd' => true, 'smart' => false, 'probe' => false, 'anon' => true];
+$o = ['id' => null, 'root' => '', 'from' => '', 'cmd' => true, 'smart' => false, 'probe' => false, 'anon' => true];
 $args = array_slice($argv, 1); $out = null;
 for ($i = 0; $i < count($args); $i++) {
   switch ($args[$i]) {
@@ -27,10 +28,11 @@ for ($i = 0; $i < count($args); $i++) {
     case '--smart': $o['smart'] = true; break;
     case '--probe': $o['probe'] = true; break;
     case '--keep-ids': $o['anon'] = false; break;
+    case '--from': $o['from'] = rtrim($args[++$i] ?? '', '/'); $o['cmd'] = false; break;
     default: if ($out === null && $args[$i] !== '' && $args[$i][0] !== '-') $out = $args[$i]; else { fwrite(STDERR, "unknown argument {$args[$i]}\n"); exit(2); }
   }
 }
-if ($out === null) { fwrite(STDERR, "usage: capture.php OUT-DIR [--id NAME] [--root DIR] [--no-commands] [--smart] [--probe] [--keep-ids]\n"); exit(2); }
+if ($out === null) { fwrite(STDERR, "usage: capture.php OUT-DIR [--id NAME] [--root DIR] [--no-commands] [--smart] [--probe] [--keep-ids] [--from DIR]\n"); exit(2); }
 if (file_exists($out)) { fwrite(STDERR, "$out exists; give a new directory\n"); exit(2); }
 $R = $o['root'];
 $S = "$R/sys";
@@ -38,7 +40,7 @@ $S = "$R/sys";
 /* attributes never recorded: binary or large (config space, ROMs), volatile (power, statistics), or identifying (VPD pages
  * hold serials and WWNs; DMI serials, UUID and asset tags) */
 const CAP_SKIP = '#^(config|rom|resource\d*(_wc)?|vpd|vpd_pg\w+|inquiry|wwid|uevent|subsystem|remove|rescan|reset|power(/.*)?|trace/.*|integrity/.*|mq/.*|stat|inflight|'
-  . 'msi_irqs/.*|label|product_serial|product_uuid|board_serial|chassis_serial|board_asset_tag|chassis_asset_tag|modalias|unique_id|'
+  . 'msi_irqs/.*|label|product_serial|product_uuid|nguid|eui|uuid|hostnqn|hostid|subsysnqn|sas_address|wwn|port_name|node_name|board_serial|chassis_serial|board_asset_tag|chassis_asset_tag|modalias|unique_id|'
   . 'queue/(iosched|iostats|wbt_lat_usec|io_poll\w*)|holders/.*|slaves/.*|bdi/.*|events\w*|ext_range|range|capability|hidden|cid|fua|io_\w+)$#';
 const CAP_DEPTH = 2;
 
@@ -146,57 +148,175 @@ if ($o['cmd']) {
     if ($t !== null) $files['blkid.export'] = [$t, ['kind' => 'blkid', 'layer' => 'hardware', 'command' => 'blkid -p -o export <nodes>']]; else $warn[] = "blkid: $err";
   }
 }
+if ($o['from'] !== '') {   // command output made earlier (or elsewhere), anonymised like a fresh capture: lsblk.json, lspci.txt, blkid.export, smartctl/*.json
+  foreach (['lsblk.json' => 'lsblk', 'lspci.txt' => 'lspci', 'blkid.export' => 'blkid'] as $f => $kind)
+    if (is_file("{$o['from']}/$f")) $files[$f] = [file_get_contents("{$o['from']}/$f"), ['kind' => $kind, 'layer' => 'hardware', 'command' => "from $f"]];
+  foreach (glob("{$o['from']}/smartctl/*.json") ?: [] as $f)
+    $files['smartctl/' . basename($f)] = [file_get_contents($f), ['kind' => 'smartctl', 'layer' => 'hardware', 'device' => basename($f, '.json'), 'command' => 'from smartctl/' . basename($f)]];
+}
 foreach (['disks.ini', 'devs.ini'] as $f) if (is_readable("$R/var/local/emhttp/$f"))
   $files["unraid/$f"] = [file_get_contents("$R/var/local/emhttp/$f"), ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => "/var/local/emhttp/$f", 'command' => "copy of /var/local/emhttp/$f"]];
 foreach (glob("$R/var/local/emhttp/smart/*") ?: [] as $f) if (is_file($f) && preg_match('/^[A-Za-z0-9_.-]+$/', basename($f)))
   $files['unraid/smart/' . basename($f)] = [file_get_contents($f), ['kind' => 'unraid-smart', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/smart/' . basename($f), 'command' => 'copy of /var/local/emhttp/smart/' . basename($f)]];
 
-/* ---- anonymisation: collect every identifying value, map each to a stand-in, replace everywhere, then verify ---- */
-$secrets = [];   // original => kind
-$add = function ($v, string $kind) use (&$secrets) { $v = trim((string)$v); if (strlen($v) >= 4 && !preg_match('/^(0+|none|null|n\/a|unknown|default string|to be filled by o\.e\.m\.)$/i', $v)) $secrets[$v] = $kind; };
-foreach ($devs as $d) {
-  foreach (['serial' => 'serial', 'wwid' => 'serial'] as $k => $kind) if (isset($d['A'][$k])) $add($d['A'][$k], $kind);
-  foreach ($d['E'] as $k => $v) {
-    if (preg_match('/^ID_(SERIAL_SHORT|SCSI_SERIAL|WWN|WWN_WITH_EXTENSION|FS_UUID|FS_UUID_ENC|FS_UUID_SUB|FS_UUID_SUB_ENC|PART_TABLE_UUID|PART_ENTRY_UUID|FS_LABEL|FS_LABEL_ENC)$/', $k)) $add($v, strpos($k, 'LABEL') ? 'label' : (strpos($k, 'WWN') ? 'wwn' : (strpos($k, 'SERIAL') ? 'serial' : 'uuid')));
-  }
+/* ---- anonymisation ----
+ * 1. collect every identifier from every source (also attributes that are not recorded), as one of two shapes:
+ *    hex  (WWN, SAS address, EUI-64, NGUID, UUID, FAT volume id): kept as canonical lowercase hex, every printed form of it
+ *         (bare, 0x, naa., eui., the 3 of scsi-3 links, colon/space/dash separated, smartctl's "5 000c50 0bbbbbbb2" and
+ *         "002538 5b71b23456", UUID 8-4-4-4-12) is replaced by the same form of one stand-in;
+ *    text (serials, labels, partition names, the host name): replaced case-insensitively where it stands as a token.
+ *    smartctl's JSON objects that hold a WWN or EUI-64 as numbers (naa/oui/id, oui/ext_id) are rewritten from the stand-in.
+ * 2. verify on the result, fail closed: every hex identifier is searched in each file with separators and case removed
+ *    (and smartctl's number objects rebuilt to hex), every text identifier as a token; one hit = exit 3, nothing written.
+ * HWFX_CAPTURE_SKIP_REDACT=<kind> leaves one kind unreplaced (serial, wwn, uuid, label, nvme, hostname): a test control
+ * that proves step 2 catches what step 1 missed. */
+$secrets = [];   // key => ['v' => original, 'shape' => hex|text, 'kind' => ..., 'h' => canonical hex]
+$hexOf = function (string $v): ?string {   // canonical hex of an identifier written in any of its forms, or null
+  $x = strtolower(trim($v));
+  $x = preg_replace('/^(0x|naa\.|eui\.|wwn-0x|wwn-)/', '', $x);
+  $x = preg_replace('/[\s:\-]/', '', $x);
+  return preg_match('/^[0-9a-f]{8,32}$/', $x) && !preg_match('/^0+$/', $x) ? $x : null;
+};
+$add = function ($v, string $kind, bool $text = false) use (&$secrets, $hexOf) {
+  $v = trim((string)$v);
+  if (strlen($v) < 4 || preg_match('/^(0+|none|null|n\/a|unknown|default string|to be filled by o\.e\.m\.|unraid)$/i', $v)) return;
+  $h = $text ? null : $hexOf($v);
+  if ($h !== null) $secrets["h:$h"] = ['v' => $v, 'shape' => 'hex', 'kind' => $kind, 'h' => $h];
+  else $secrets['t:' . strtolower($v)] = ['v' => $v, 'shape' => 'text', 'kind' => $kind];
+};
+$addAllHex = function (string $s, string $kind) use ($add) {   // every UUID and every long hex run inside a longer string
+  preg_match_all('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<![0-9a-z])(?:0x)?[0-9a-f]{12,32}(?![0-9a-z])/i', $s, $m);
+  foreach ($m[0] as $x) $add($x, $kind);
+};
+// sysfs: recorded and unrecorded identifying attributes of every recorded device
+const CAP_ID_ATTRS = ['serial' => 'serial', 'wwid' => 'wwn', 'wwn' => 'wwn', 'sas_address' => 'wwn', 'port_name' => 'wwn', 'node_name' => 'wwn',
+  'nguid' => 'wwn', 'eui' => 'wwn', 'uuid' => 'uuid', 'hostid' => 'nvme', 'hostnqn' => 'nvme', 'subsysnqn' => 'nvme', 'dm/uuid' => 'uuid'];
+foreach ($devs as $p => $d) foreach (CAP_ID_ATTRS as $a => $kind) {
+  $v = $d['A'][$a] ?? @file_get_contents("$S$p/$a", false, null, 0, 4096);
+  if ($v === false || trim($v) === '') continue;
+  $v = trim($v);
+  if ($a === 'serial') { $add($v, 'serial', true); continue; }
+  if ($a === 'wwid' && stripos($v, 't10.') === 0) { $addAllHex($v, $kind); continue; }   // t10 ids carry model + serial; the serial comes from "serial"
+  if (in_array($a, ['hostnqn', 'subsysnqn', 'dm/uuid'], true)) { $addAllHex($v, $kind); continue; }
+  if ($a === 'eui' || $a === 'nguid') { $add(str_replace(' ', '', $v), $kind); continue; }
+  $add($v, $kind);
 }
-$lsj = json_decode($files['lsblk.json'][0] ?? '', true);
-$walk = function ($list) use (&$walk, $add) { foreach ($list ?? [] as $b) { foreach (['serial' => 'serial', 'wwn' => 'wwn', 'uuid' => 'uuid', 'ptuuid' => 'uuid', 'partuuid' => 'uuid', 'label' => 'label', 'partlabel' => 'label'] as $k => $kind) if (isset($b[$k])) $add($b[$k], $kind); $walk($b['children'] ?? []); } };
-$walk($lsj['blockdevices'] ?? []);
-foreach ($files as $f => [$t, $e]) if (($e['kind'] ?? '') === 'unraid-state') foreach (explode("\n", $t) as $line) if (preg_match('/^id="(.+)_([^_"]+)"$/', $line, $m)) $add($m[2], 'serial');
+// udev properties (E: lines; DEVLINKS and ID_SERIAL are composites of these, checked in step 2)
+foreach ($devs as $d) foreach ($d['E'] as $k => $v) {
+  if (preg_match('/^ID_(SERIAL_SHORT|SCSI_SERIAL|NVME_SERIAL)$/', $k)) $add($v, 'serial', true);
+  elseif (preg_match('/^ID_(WWN|WWN_WITH_EXTENSION|WWN_VENDOR_EXTENSION|SAS_ADDRESS|NVME_EUI64|NVME_NGUID)$/', $k)) $add($v, 'wwn');
+  elseif (preg_match('/^ID_(FS_UUID|FS_UUID_ENC|FS_UUID_SUB|FS_UUID_SUB_ENC|PART_TABLE_UUID|PART_ENTRY_UUID|NVME_UUID)$/', $k)) $add($v, 'uuid');
+  elseif (preg_match('/^ID_(FS_LABEL|FS_LABEL_ENC|PART_ENTRY_NAME)$/', $k)) $add(preg_replace('/\\\\x([0-9a-f]{2})/i', '', $v), 'label', true);
+  elseif (preg_match('/^(ID_PATH|ID_PATH_TAG)$/', $k) && preg_match_all('/(?:sas|fc|wwn)-(?:0x)?([0-9a-f]{12,16})/i', $v, $m)) foreach ($m[1] as $x) $add($x, 'wwn');
+}
+// lsblk
+$walk = function ($list) use (&$walk, $add, $addAllHex) {
+  foreach ($list ?? [] as $b) {
+    if (isset($b['serial'])) $add($b['serial'], 'serial', true);
+    if (isset($b['wwn'])) $add($b['wwn'], 'wwn');
+    foreach (['uuid', 'ptuuid', 'partuuid'] as $k) if (isset($b[$k])) $add($b[$k], 'uuid');
+    foreach (['label', 'partlabel'] as $k) if (isset($b[$k])) $add($b[$k], 'label', true);
+    foreach (['id', 'id-link'] as $k) if (isset($b[$k])) $addAllHex((string)$b[$k], 'wwn');
+    $walk($b['children'] ?? []);
+  }
+};
+$walk(json_decode($files['lsblk.json'][0] ?? '', true)['blockdevices'] ?? []);
+// blkid export
+foreach (explode("\n", $files['blkid.export'][0] ?? '') as $line) {
+  if (!preg_match('/^([A-Z_]+)=(.*)$/', $line, $m)) continue;
+  if (preg_match('/^(UUID|UUID_SUB|PTUUID|PART_ENTRY_UUID)$/', $m[1])) $add($m[2], 'uuid');
+  elseif (preg_match('/^(LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)$/', $m[1])) $add($m[2], 'label', true);
+}
+// smartctl: JSON fields, number objects, and the same values in the text lines (smartctl.output, Unraid's smart files)
+$smartText = function (string $t) use ($add) {
+  foreach ([['/Serial [Nn]umber:\s*(\S+)/', 'serial', true], ['/LU WWN Device Id:\s*([0-9a-f]+ [0-9a-f]+ [0-9a-f]+)/i', 'wwn', false],
+            ['/Logical Unit id:\s*(\S+)/i', 'wwn', false], ['/IEEE EUI-64:\s*([0-9a-f]+ [0-9a-f]+)/i', 'wwn', false], ['/NGUID:\s*(\S+)/i', 'wwn', false],
+            ['/SAS address\s*=\s*(\S+)/i', 'wwn', false], ['/WWN:\s*(\S+)/i', 'wwn', false]] as [$re, $kind, $text])
+    if (preg_match_all($re, $t, $m)) foreach ($m[1] as $v) $add($v, $kind, $text);
+};
+$smartJson = function ($j, callable $add) use (&$smartJson) {
+  if (!is_array($j)) return;
+  foreach ($j as $k => $v) {
+    if ($k === 'serial_number' && is_scalar($v)) $add((string)$v, 'serial', true);
+    elseif ($k === 'wwn' && is_array($v) && isset($v['naa'], $v['oui'], $v['id'])) $add(dechex((int)$v['naa']) . sprintf('%06x', $v['oui']) . sprintf('%09x', $v['id']), 'wwn');
+    elseif ($k === 'eui64' && is_array($v) && isset($v['oui'], $v['ext_id'])) $add(sprintf('%06x', $v['oui']) . sprintf('%010x', $v['ext_id']), 'wwn');
+    elseif (is_scalar($v) && preg_match('/^(logical_unit_id|nguid|.*sas_address.*)$/', (string)$k)) $add((string)$v, 'wwn');
+    elseif (is_array($v)) $smartJson($v, $add);
+  }
+};
+foreach ($files as $f => [$t, $e]) {
+  if (($e['kind'] ?? '') === 'smartctl') { $j = json_decode($t, true); $smartJson($j, $add); $smartText(implode("\n", $j['smartctl']['output'] ?? [])); }
+  if (($e['kind'] ?? '') === 'unraid-smart') $smartText($t);
+  if (($e['kind'] ?? '') === 'unraid-state') foreach (explode("\n", $t) as $line) if (preg_match('/^id="(.+)_([^_"]+)"$/', $line, $m)) $add($m[2], 'serial', true);
+}
 $host = trim((string)@file_get_contents("$R/proc/sys/kernel/hostname")) ?: ($R === '' ? php_uname('n') : '');
-if ($host !== '' && strtolower($host) !== 'tower') $secrets[$host] = 'hostname';   // "Tower" is Unraid's default name
-$labelsKeep = ['UNRAID'];   // the Unraid flash label is the same on every server
-foreach ($labelsKeep as $k) unset($secrets[$k]);
-$map = [];
-foreach ($secrets as $v => $kind) {
-  $h = strtoupper(substr(hash('sha256', "hwfx|$kind|$v"), 0, 12));
-  switch ($kind) {
-    case 'uuid': $map[$v] = preg_match('/^[0-9a-f-]{36}$/i', $v) ? substr($h, 0, 8) . '-0000-4000-8000-' . strtolower(substr(hash('sha256', $v), 0, 12)) : substr(strtolower($h), 0, strlen($v)); $map[$v] = strtolower($map[$v]); break;
-    case 'wwn': $map[$v] = (stripos($v, '0x') === 0 ? '0x' : '') . '5000000' . strtolower(substr(hash('sha256', $v), 0, max(1, strlen(preg_replace('/^0x/i', '', $v)) - 7))); break;
-    case 'hostname': $map[$v] = 'host-example'; break;
-    case 'label': $map[$v] = 'label' . substr(strtolower($h), 0, 4); break;
-    default: $map[$v] = 'EX' . substr($h, 0, max(4, min(10, strlen($v) - 2)));
+if ($host !== '' && strtolower($host) !== 'tower') $add($host, 'hostname', true);   // "Tower" is Unraid's default name
+
+/* 1b. stand-ins and the forms of each hex identifier */
+$skip = array_filter(explode(',', (string)getenv('HWFX_CAPTURE_SKIP_REDACT')));
+$forms = function (string $h): array {
+  $f = [$h, '0x' . $h, implode(':', str_split($h, 2)), implode(' ', str_split($h, 2)), implode('-', str_split($h, 2))];
+  if (strlen($h) === 16) { $f[] = $h[0] . ' ' . substr($h, 1, 6) . ' ' . substr($h, 7); $f[] = substr($h, 0, 6) . ' ' . substr($h, 6); }
+  if (strlen($h) === 32) $f[] = substr($h, 0, 8) . '-' . substr($h, 8, 4) . '-' . substr($h, 12, 4) . '-' . substr($h, 16, 4) . '-' . substr($h, 20);
+  if (strlen($h) === 8) $f[] = substr($h, 0, 4) . '-' . substr($h, 4);
+  $all = [];
+  foreach ($f as $x) { $all[] = $x; $all[] = strtoupper($x); if (strpos($x, '0x') === 0) $all[] = '0x' . strtoupper(substr($x, 2)); }
+  return $all;
+};
+$hexMap = []; $textMap = []; $standIn = [];
+foreach ($secrets as $key => $s) {
+  if (in_array($s['kind'], $skip, true)) continue;
+  $seed = hash('sha256', "hwfx|{$s['kind']}|" . strtolower($s['v']));
+  if ($s['shape'] === 'hex') {
+    $h = $s['h'];
+    $n = substr(str_repeat($seed, 2), 0, strlen($h));
+    if ($s['kind'] === 'wwn' && strlen($h) === 16) $n = $h[0] . '000000' . substr($n, 7);   // keep the NAA digit, zero the vendor OUI
+    $standIn[$h] = $n;
+    $fh = $forms($h); $fn = $forms($n);
+    foreach ($fh as $i => $x) $hexMap[$x] = $fn[$i];
+  } else {
+    $textMap[strtolower($s['v'])] = $s['kind'] === 'hostname' ? 'host-example' : ($s['kind'] === 'label' ? 'label' . substr($seed, 0, 6) : 'EX' . strtoupper(substr($seed, 0, max(4, min(12, strlen($s['v']) - 2)))));
   }
 }
-uksort($map, function ($a, $b) { return strlen($b) - strlen($a); });   // longest first: a serial inside a longer id goes with it
+uksort($hexMap, function ($a, $b) { return strlen($b) - strlen($a); });
+$textRe = null;
+if ($textMap) { $k = array_keys($textMap); usort($k, function ($a, $b) { return strlen($b) - strlen($a); });
+  $textRe = '/(?<![A-Za-z0-9])(' . implode('|', array_map(function ($x) { return preg_quote($x, '/'); }, $k)) . ')(?![A-Za-z0-9])/i'; }
 $macRe = '/\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/i';
 $ipRe = '/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/';
+$rewriteSmart = function ($j) use (&$rewriteSmart, $standIn) {   // the number objects, from the stand-in hex
+  if (!is_array($j)) return $j;
+  foreach ($j as $k => $v) {
+    if ($k === 'wwn' && is_array($v) && isset($v['naa'], $v['oui'], $v['id'])) { $h = dechex((int)$v['naa']) . sprintf('%06x', $v['oui']) . sprintf('%09x', $v['id']);
+      if (isset($standIn[$h])) { $n = $standIn[$h]; $j[$k] = ['naa' => hexdec($n[0]), 'oui' => hexdec(substr($n, 1, 6)), 'id' => hexdec(substr($n, 7))] + $v; } }
+    elseif ($k === 'eui64' && is_array($v) && isset($v['oui'], $v['ext_id'])) { $h = sprintf('%06x', $v['oui']) . sprintf('%010x', $v['ext_id']);
+      if (isset($standIn[$h])) { $n = $standIn[$h]; $j[$k] = ['oui' => hexdec(substr($n, 0, 6)), 'ext_id' => hexdec(substr($n, 6))] + $v; } }
+    elseif (is_array($v)) $j[$k] = $rewriteSmart($v);
+  }
+  return $j;
+};
 if ($o['anon']) foreach ($files as $f => [$t, $e]) {
-  $t = strtr($t, $map);
+  if (($e['kind'] ?? '') === 'smartctl' && is_array($j = json_decode($t, true))) $t = json_encode($rewriteSmart($j), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+  $t = strtr($t, $hexMap);
+  if ($textRe) $t = preg_replace_callback($textRe, function ($m) use ($textMap) { return $textMap[strtolower($m[1])]; }, $t);
   $t = preg_replace($macRe, '02:00:00:00:00:00', $t);
   $t = preg_replace($ipRe, '192.0.2.1', $t);
   $files[$f][0] = $t;
 }
-/* verify, fail closed: no original value may remain anywhere */
+/* 2. verify, fail closed: no collected identifier may be left in any file, in any form */
 $left = [];
 if ($o['anon']) foreach ($files as $f => [$t, $e]) {
-  foreach ($map as $v => $_) if (stripos($t, $v) !== false) $left[] = "$f: a " . $secrets[$v] . ' value';
-  if (preg_match($macRe, preg_replace('/02:00:00:00:00:00/', '', $t))) $left[] = "$f: a MAC address";
+  $norm = strtolower(preg_replace('/[\s:.\-]/', '', $t));
+  if (($e['kind'] ?? '') === 'smartctl') { $nums = []; $smartJson(json_decode($t, true), function ($v, $kind) use (&$nums) { $nums[] = $v; }); $norm .= '|' . strtolower(implode('|', $nums)); }
+  foreach ($secrets as $s) {
+    if ($s['shape'] === 'hex' ? strpos($norm, $s['h']) !== false : preg_match('/(?<![A-Za-z0-9])' . preg_quote($s['v'], '/') . '(?![A-Za-z0-9])/i', $t))
+      $left[] = "$f: a {$s['kind']} identifier";
+  }
+  if (preg_match($macRe, str_replace('02:00:00:00:00:00', '', $t))) $left[] = "$f: a MAC address";
 }
 if ($left) { fwrite(STDERR, "anonymisation incomplete, nothing written:\n  " . implode("\n  ", array_unique($left)) . "\n"); exit(3); }
 
-$counts = array_count_values($secrets);
+$counts = array_count_values(array_column($secrets, 'kind'));
 $m = ['format' => 'unraid-hardware-fixtures', 'format_version' => 1, 'id' => $o['id'] ?? 'captured-host', 'description' => 'TODO: one line on what this host shows',
   'source' => 'captured', 'written' => date('Y-m-d'),
   'os' => ['name' => is_file("$R/etc/unraid-version") ? 'Unraid' : 'Linux', 'version' => preg_match('/version="([^"]+)"/', (string)@file_get_contents("$R/etc/unraid-version"), $mm) ? $mm[1] : null,
@@ -207,4 +327,4 @@ if ($o['cmd']) foreach (['lsblk' => ['lsblk', '--version'], 'smartctl' => ['smar
 mkdir($out, 0755, true);
 foreach ($files as $f => [$t, $e]) { @mkdir(dirname("$out/$f"), 0755, true); file_put_contents("$out/$f", $t); $m['files'][] = ['path' => $f] + $e; }
 file_put_contents("$out/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
-fwrite(STDERR, "wrote $out: " . count($files) . " files, " . count($devs) . " sysfs records, " . count($map) . " values replaced" . ($warn ? "; warnings:\n  " . implode("\n  ", $warn) : '') . "\n");
+fwrite(STDERR, "wrote $out: " . count($files) . " files, " . count($devs) . " sysfs records, " . count($secrets) . " identifiers replaced" . ($warn ? "; warnings:\n  " . implode("\n  ", $warn) : '') . "\n");

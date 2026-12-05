@@ -87,7 +87,7 @@ A: queue/rotational=1\n
 A: removable=0\n
 A: ro=0\n
 A: size=15628053168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata1/host0/target0:0:0/0:0:0:0/block/sdb/sdb1
 N: sdb1
@@ -165,7 +165,7 @@ A: queue/rotational=1\n
 A: removable=0\n
 A: ro=0\n
 A: size=7814037168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata2/host1/target1:0:0/1:0:0:0/block/sdc/sdc1
 N: sdc1
@@ -243,7 +243,7 @@ A: queue/rotational=1\n
 A: removable=0\n
 A: ro=0\n
 A: size=7814037168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata3/host2/target2:0:0/2:0:0:0/block/sdd/sdd1
 N: sdd1
@@ -321,7 +321,7 @@ A: queue/rotational=1\n
 A: removable=0\n
 A: ro=0\n
 A: size=7814037168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata4/host3/target3:0:0/3:0:0:0/block/sde/sde1
 N: sde1
@@ -399,7 +399,7 @@ A: queue/rotational=1\n
 A: removable=0\n
 A: ro=0\n
 A: size=7814037168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata5/host4/target4:0:0/4:0:0:0/block/sdf/sdf1
 N: sdf1
@@ -477,7 +477,7 @@ A: queue/rotational=1\n
 A: removable=0\n
 A: ro=0\n
 A: size=15628053168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata6/host5/target5:0:0/5:0:0:0/block/sdg/sdg1
 N: sdg1
@@ -546,7 +546,7 @@ A: queue/rotational=0\n
 A: removable=0\n
 A: ro=0\n
 A: size=1953525168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1c.2/0000:02:00.0/0000:03:02.0/0000:05:00.0
 E: SUBSYSTEM=pci
@@ -589,7 +589,7 @@ A: queue/rotational=0\n
 A: removable=0\n
 A: ro=0\n
 A: size=1953525168\n
-L: device=../../
+L: device=../..
 
 P: /devices/virtual/dmi/id
 E: SUBSYSTEM=dmi

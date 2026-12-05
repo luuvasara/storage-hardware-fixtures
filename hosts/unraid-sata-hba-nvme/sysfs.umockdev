@@ -34,7 +34,7 @@ A: queue/rotational=0\n
 A: removable=1\n
 A: ro=0\n
 A: size=62521344\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:14.0/usb1/1-4/1-4:1.0/host8/target8:0:0/8:0:0:0/block/sdd/sdd1
 N: sdd1
@@ -115,7 +115,7 @@ A: queue/rotational=1\n
 A: removable=0\n
 A: ro=0\n
 A: size=39070101168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda1
 N: sda1
@@ -196,7 +196,7 @@ A: queue/rotational=1\n
 A: removable=0\n
 A: ro=0\n
 A: size=15628053168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb/sdb1
 N: sdb1
@@ -272,7 +272,7 @@ A: queue/rotational=0\n
 A: removable=0\n
 A: ro=0\n
 A: size=1953525168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:17.0/ata4/host3/target3:0:0/3:0:0:0/block/sde/sde1
 N: sde1
@@ -348,7 +348,7 @@ A: queue/rotational=0\n
 A: removable=0\n
 A: ro=0\n
 A: size=1953525168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:17.0/ata5/host4/target4:0:0/4:0:0:0/block/sdf/sdf1
 N: sdf1
@@ -428,7 +428,7 @@ A: queue/rotational=1\n
 A: removable=0\n
 A: ro=0\n
 A: size=35163093168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:03:00.0/host7/port-7:2/end_device-7:2/target7:0:2/7:0:2:0/block/sdc/sdc1
 N: sdc1
@@ -493,7 +493,7 @@ A: queue/rotational=0\n
 A: removable=0\n
 A: ro=0\n
 A: size=3907029168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1d.0/0000:01:00.0/nvme/nvme0/block/nvme0n1/nvme0n1p1
 N: nvme0n1p1
@@ -552,7 +552,7 @@ A: queue/rotational=0\n
 A: removable=0\n
 A: ro=0\n
 A: size=3907029168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1d.1/0000:02:00.0/nvme/nvme1/block/nvme1n1/nvme1n1p1
 N: nvme1n1p1
@@ -611,7 +611,7 @@ A: queue/rotational=0\n
 A: removable=0\n
 A: ro=0\n
 A: size=7814037168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1d.2/0000:05:00.0/nvme/nvme2/block/nvme2n1/nvme2n1p1
 N: nvme2n1p1

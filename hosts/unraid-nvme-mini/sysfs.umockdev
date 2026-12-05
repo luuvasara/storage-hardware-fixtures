@@ -34,7 +34,7 @@ A: queue/rotational=0\n
 A: removable=1\n
 A: ro=0\n
 A: size=62521344\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/host0/target0:0:0/0:0:0:0/block/sda/sda1
 N: sda1
@@ -111,7 +111,7 @@ A: queue/rotational=0\n
 A: removable=0\n
 A: ro=0\n
 A: size=3907029168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/nvme/nvme0/block/nvme0n1/nvme0n1p1
 N: nvme0n1p1
@@ -189,7 +189,7 @@ A: queue/rotational=0\n
 A: removable=0\n
 A: ro=0\n
 A: size=7814037168\n
-L: device=../../
+L: device=../..
 
 P: /devices/pci0000:00/0000:00:1d.0/0000:02:00.0/nvme/nvme1/block/nvme1n1/nvme1n1p1
 N: nvme1n1p1

@@ -34,7 +34,7 @@ class HostGen {
   static function rel(string $fromDir, string $to): string {
     $a = explode('/', trim($fromDir, '/')); $b = explode('/', trim($to, '/'));
     while ($a && $b && $a[0] === $b[0]) { array_shift($a); array_shift($b); }
-    return str_repeat('../', count($a)) . implode('/', $b);
+    return rtrim(str_repeat('../', count($a)) . implode('/', $b), '/');
   }
 
   /* a PCI function. $link: [current GT/s, current width, max GT/s, max width] or [] */
