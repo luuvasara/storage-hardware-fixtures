@@ -178,12 +178,12 @@ $hexOf = function (string $v): ?string {   // canonical hex of an identifier wri
   $x = preg_replace('/[\s:\-]/', '', $x);
   return preg_match('/^[0-9a-f]{8,32}$/', $x) && !preg_match('/^0+$/', $x) ? $x : null;
 };
-$add = function ($v, string $kind, bool $text = false) use (&$secrets, $hexOf) {
+$add = function ($v, string $kind, bool $text = false, ?string $like = null) use (&$secrets, $hexOf) {   // $like: share that value's stand-in
   $v = trim((string)$v);
   if (strlen($v) < 4 || preg_match('/^(0+|none|null|n\/a|unknown|default string|to be filled by o\.e\.m\.|unraid)$/i', $v)) return;
   $h = $text ? null : $hexOf($v);
   if ($h !== null) $secrets["h:$h"] = ['v' => $v, 'shape' => 'hex', 'kind' => $kind, 'h' => $h];
-  else $secrets['t:' . strtolower($v)] = ['v' => $v, 'shape' => 'text', 'kind' => $kind];
+  else $secrets['t:' . strtolower($v)] = ['v' => $v, 'shape' => 'text', 'kind' => $kind] + ($like !== null ? ['like' => $like] : []);
 };
 $addAllHex = function (string $s, string $kind) use ($add) {   // every UUID and every long hex run inside a longer string
   preg_match_all('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<![0-9a-z])(?:0x)?[0-9a-f]{12,32}(?![0-9a-z])/i', $s, $m);
@@ -205,7 +205,8 @@ foreach ($devs as $p => $d) foreach (CAP_ID_ATTRS as $a => $kind) {
 // udev properties (E: lines; DEVLINKS and ID_SERIAL are composites of these, checked in step 2)
 $udevDecode = function (string $v): string { return preg_replace_callback('/\\\\x([0-9a-f]{2})/i', function ($m) { return chr(hexdec($m[1])); }, $v); };
 foreach ($devs as $d) foreach ($d['E'] as $k => $v) {
-  if (preg_match('/^ID_(FS_LABEL|PART_ENTRY_NAME)$/', $k) && isset($d['E']["{$k}_ENC"])) continue;   // the "_" form of the _ENC value: one of its encodings
+  // the plain form (blanks as "_", characters udev cannot keep dropped) is a secret too, with the stand-in of the decoded _ENC value
+  if (preg_match('/^ID_(FS_LABEL|PART_ENTRY_NAME)$/', $k) && isset($d['E']["{$k}_ENC"])) { $add($v, 'label', true, $udevDecode($d['E']["{$k}_ENC"])); continue; }
   if (preg_match('/_ENC$/', $k)) $v = $udevDecode($v);
   if (preg_match('/^ID_(SERIAL_SHORT|SCSI_SERIAL|NVME_SERIAL)$/', $k)) $add($v, 'serial', true);
   elseif (preg_match('/^ID_(WWN|WWN_WITH_EXTENSION|WWN_VENDOR_EXTENSION|SAS_ADDRESS|NVME_EUI64|NVME_NGUID)$/', $k)) $add($v, 'wwn');
@@ -284,7 +285,9 @@ $normText = function (string $v): string { $r = preg_replace('/[\s:.\-_\\\\]/', 
  * machine, so it too is handled as a whole token */
 $models = [];
 foreach ($devs as $d) foreach (['product_name', 'product_version', 'product_family', 'board_name', 'sys_vendor', 'model'] as $a) if (isset($d['A'][$a])) $models[] = $normText($d['A'][$a]);
-$isException = function (string $v) use ($normText, $models): bool {
+$alnum = function (string $v): string { return strtolower((string)preg_replace('/[^A-Za-z0-9]/', '', $v)); };
+$isException = function (string $v) use ($normText, $alnum, $models): bool {
+  if (strlen($alnum($v)) < 6) return true;
   $n = $normText($v);
   if (strlen($n) < 6 || in_array(strtolower($v), CAP_GENERIC, true)) return true;
   foreach ($models as $m) if ($m !== '' && strpos($m, $n) !== false) return true;
@@ -292,7 +295,7 @@ $isException = function (string $v) use ($normText, $models): bool {
 };
 foreach ($secrets as $key => $s) {
   if (in_array($s['kind'], $skip, true)) continue;
-  $seed = hash('sha256', "hwfx|{$s['kind']}|" . strtolower($s['v']));
+  $seed = hash('sha256', "hwfx|{$s['kind']}|" . strtolower($s['like'] ?? $s['v']));
   if ($s['shape'] === 'hex') {
     $h = $s['h'];
     $n = substr(str_repeat($seed, 2), 0, strlen($h));
@@ -348,10 +351,11 @@ if ($o['anon']) foreach ($files as $f => [$t, $e]) {
   if (preg_match_all('/^H: [^=]+=([0-9a-fA-F]+)$/m', $t, $hm)) foreach ($hm[1] as $x) $corpus .= (string)@hex2bin(strlen($x) % 2 ? "0$x" : $x) . "\n";
   if (($e['kind'] ?? '') === 'smartctl') { $nums = []; $smartJson($j, function ($v, $kind) use (&$nums) { $nums[] = $v; }); $corpus .= implode("\n", $nums) . "\n"; }
   $norm = $normText($corpus);
+  $alnumCorpus = $alnum($corpus);   // backstop: only letters and digits on both sides (udev drops and replaces characters)
   foreach ($secrets as $s) {
     if ($s['shape'] === 'hex') $hit = strpos($norm, $s['h']) !== false;
     elseif (isset($exceptions[$s['v']]) && $isException($s['v'])) $hit = (bool)preg_match('/(?<![A-Za-z0-9])' . preg_quote($s['v'], '/') . '(?![A-Za-z0-9])/i', $corpus);
-    else $hit = strpos($norm, $normText($s['v'])) !== false;
+    else $hit = strpos($norm, $normText($s['v'])) !== false || ($an = $alnum($s['v'])) !== '' && strpos($alnumCorpus, $an) !== false;
     if ($hit) $left[] = "$f: a {$s['kind']} identifier";
   }
   if (preg_match($macRe, str_replace('02:00:00:00:00:00', '', $t))) $left[] = "$f: a MAC address";

@@ -20,7 +20,8 @@ $P = [
   'serial' => 'ZA1CCCCC', 'scsi_serial' => 'ZA1CCCCC0000C123ABCD', 'wwn' => '5000c500bbbbbbb2', 'sas' => '5000c500bbbbbbb1', 'attached_sas' => '500605b00e1d2c30',
   'nv_serial' => 'NV000', 'eui' => '0025385b71b23456', 'nguid' => '0123456789abcdef0025385b71b23456', 'nsuuid' => 'a1b2c3d4-0000-4000-8000-0000000000a1',
   'hostid' => '11112222-3333-4444-5555-666677778888', 'ptuuid' => 'aaaaaaaa-1111-4000-8000-000000000003', 'partuuid' => '9f0e1d2c-3b4a-4596-8877-665544332211',
-  'partname' => 'secret-partition-name', 'splabel' => "Media Vault \u{e4}12", 'embedded' => 'QX7RT2KP9M', 'label' => 'mediadisk7', 'fsuuid' => 'aaaaaaaa-0000-4000-8000-000000000003', 'fatlabel' => 'FATLBL42',
+  'partname' => 'secret-partition-name', 'splabel' => "Media Vault \u{e4}12", 'embedded' => 'QX7RT2KP9M',
+  'splabel_plain' => 'Media_Vault_12', 'pname' => "Data Store \u{f6}x", 'pname_plain' => 'Data_Store_x', /* udev's plain forms drop what they cannot keep */ 'label' => 'mediadisk7', 'fsuuid' => 'aaaaaaaa-0000-4000-8000-000000000003', 'fatlabel' => 'FATLBL42',
 ];
 // sysfs attributes
 $put("$scsi/wwid", "naa.{$P['wwn']}\n"); $put("$scsi/sas_address", "0x{$P['sas']}\n");
@@ -32,7 +33,8 @@ $put("$ctl/hostnqn", "nqn.2014-08.org.nvmexpress:uuid:{$P['hostid']}\n"); $put("
 // the same label inside a binary attribute (recorded as H: hex), and a serial embedded in a longer token
 $sdb = realpath("$R/sys/block/sdb"); [$bma, $bmi] = explode(':', trim(file_get_contents("$sdb/dev")));
 $enc = ''; foreach (str_split($P['splabel']) as $c) $enc .= preg_match('/[A-Za-z0-9]/', $c) ? $c : sprintf('\\x%02x', ord($c));
-$put("$R/run/udev/data/b$bma:" . ($bmi + 1), "E:ID_FS_LABEL=" . preg_replace('/\s/', '_', $P['splabel']) . "\nE:ID_FS_LABEL_ENC=$enc\n");
+$penc = ''; foreach (str_split($P['pname']) as $c) $penc .= preg_match('/[A-Za-z0-9]/', $c) ? $c : sprintf('\\x%02x', ord($c));
+$put("$R/run/udev/data/b$bma:" . ($bmi + 1), "E:ID_FS_LABEL={$P['splabel_plain']}\nE:ID_FS_LABEL_ENC=$enc\nE:ID_PART_ENTRY_NAME={$P['pname_plain']}\nE:ID_PART_ENTRY_NAME_ENC=$penc\n");
 $put(realpath("$sdb/device") . '/vendor', "ATA\0" . $P['splabel'] . "\0\n");
 $put("$scsi/rev", "rev-{$P['embedded']}-x\n");
 // udev database of sdc and sdc1
@@ -85,6 +87,8 @@ $is('no planted identifier left in any form: ' . ($hits ? implode(', ', $hits) :
 $k = $left('keep');
 $is('control: --keep-ids leaves them (' . count($k) . ' of ' . count($P) . ' found, missing: ' . implode(',', array_diff(array_keys($P), $k)) . '), so the search can fail', $rc === 0 && array_values(array_diff(array_keys($P), $k)) === ['nsuuid', 'hostid']);   // those two live only in attributes that are never recorded
 $um = (string)@file_get_contents("$W/anon/sysfs.umockdev");
+preg_match('/^E: ID_FS_LABEL=(\S+)$/m', $um, $l1); preg_match('/^E: ID_FS_LABEL_ENC=(\S+)$/m', $um, $l2);
+$is('a plain udev label and its _ENC form get the same stand-in', isset($l1[1], $l2[1]) && $l1[1] === $l2[1] && strpos($l1[1], 'label') === 0);
 $is('identifying attributes are not recorded at all (hostid, hostnqn, subsysnqn, nguid, eui, uuid, wwid, sas_address)', $um !== '' && !preg_match('/^A: (hostid|hostnqn|subsysnqn|nguid|eui|uuid|wwid|sas_address)=/m', $um));
 foreach (['serial', 'wwn', 'uuid', 'label', 'encodings', 'token-only'] as $kind) {
   [$rc, $msg] = $cap("skip-$kind", '', "HWFX_CAPTURE_SKIP_REDACT=$kind");
