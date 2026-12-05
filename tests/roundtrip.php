@@ -4,6 +4,9 @@
  * compare the sysfs records: every recorded block device, PCI function, ata port/link and SCSI host of the host must come
  * back with the same attributes and links. Run: php tests/roundtrip.php */
 require __DIR__ . '/../lib/hwfx.php';
+/* HWFX_CAPTURE=py runs tools/capture.py instead of tools/capture.php (the same cases, the same expectations) */
+$CAP = getenv('HWFX_CAPTURE') === 'py' ? 'python3 ' . escapeshellarg(__DIR__ . '/../tools/capture.py') : 'php ' . escapeshellarg(__DIR__ . '/../tools/capture.php');
+echo 'capture: ' . (getenv('HWFX_CAPTURE') === 'py' ? 'tools/capture.py' : 'tools/capture.php') . "\n";
 $fail = 0; $W = __DIR__ . '/.work/roundtrip';
 exec('rm -rf ' . escapeshellarg($W));
 foreach (glob(__DIR__ . '/../hosts/*/manifest.json') as $mf) {
@@ -11,7 +14,7 @@ foreach (glob(__DIR__ . '/../hosts/*/manifest.json') as $mf) {
   $root = "$W/$id/root"; $cap = "$W/$id/cap";
   hwfx_load($host, $root);
   if (getenv('HWFX_RT_NEGATIVE')) foreach (glob("$root/sys/block/*/size") as $f) { file_put_contents(realpath($f), "1\n"); break; }   // control: must FAIL
-  exec('php ' . escapeshellarg(__DIR__ . '/../tools/capture.php') . ' ' . escapeshellarg($cap) . ' --root ' . escapeshellarg($root) . ' --no-commands --keep-ids 2>&1', $o, $rc);
+  exec("$CAP " . escapeshellarg($cap) . ' --root ' . escapeshellarg($root) . ' --no-commands --keep-ids 2>&1', $o, $rc);
   if ($rc !== 0) { echo "FAIL $id: capture rc=$rc " . implode(' ', $o) . "\n"; $fail = 1; continue; }
   $a = []; foreach (hwfx_files($host, 'umockdev') as $e) $a += hwfx_parse_umockdev(file_get_contents("$host/{$e['path']}"));
   $b = hwfx_parse_umockdev(file_get_contents("$cap/sysfs.umockdev"));

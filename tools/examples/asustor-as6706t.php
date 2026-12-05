@@ -5,9 +5,9 @@
  * AS6706T apart; the six bays on ata1..ata6 of the ASM1166; two NVMe drives in M.2 slots as the pool cache/cache2.
  * Example values: the BIOS version and date, every PCI address and link, the drive models, serials, sizes, temperatures,
  * and which slot sits in which bay. Unraid's state files (disks.ini with array and pool slots, smart/) are the
- * "unraid-state" layer. Run: php tools/examples/unraid-as6706t.php [hosts dir] */
+ * "unraid-state" layer. Run: php tools/examples/asustor-as6706t.php [hosts dir] */
 require __DIR__ . '/../hostgen.php';
-$out = ($argv[1] ?? __DIR__ . '/../../hosts') . '/unraid-as6706t';
+$out = ($argv[1] ?? __DIR__ . '/../../hosts') . '/asustor-as6706t';
 $h = new HostGen();
 $h->dev('/devices/virtual/dmi/id', 'dmi', ['sys_vendor' => 'Intel Corporation', 'product_name' => 'Jasper Lake Client Platform',
   'board_vendor' => 'Intel Corporation', 'board_name' => 'Jasper Lake Client Platform', 'bios_vendor' => 'Phoenix Technologies Ltd.',
@@ -28,7 +28,7 @@ foreach ($DISKS as $port => [$slot, $k, $model, $gb, $temp]) {
     ['caps' => 'c734ff2f']);
   $color = $temp === null ? 'green-blink' : 'green-on';
   $ini .= "[\"$slot\"]\nname=\"$slot\"\ndevice=\"$k\"\nid=\"$id\"\nstatus=\"DISK_OK\"\ncolor=\"$color\"\ntemp=\"" . ($temp ?? '*') . "\"\nspundown=\"" . ($temp === null ? 1 : 0) . "\"\nnumErrors=\"0\"\n";
-  $h->file("unraid/smart/$slot", "ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE\n"
+  $h->file("platforms/unraid/smart/$slot", "ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE\n"
     . "  5 Reallocated_Sector_Ct   0x0033   200   200   140    Pre-fail  Always       -       0\n"
     . "  9 Power_On_Hours          0x0032   061   061   000    Old_age   Always       -       " . (21000 + 911 * $port) . "\n"
     . "194 Temperature_Celsius     0x0022   114   109   000    Old_age   Always       -       " . ($temp ?? 36) . "\n"
@@ -45,9 +45,9 @@ foreach ([['nvme0n1', 'cache', 38, '0000:04:00.0'], ['nvme1n1', 'cache2', 43, '0
   $ini .= "[\"$slot\"]\nname=\"$slot\"\ndevice=\"$k\"\nid=\"Samsung_SSD_980_PRO_1TB_$sn\"\nstatus=\"DISK_OK\"\ncolor=\"green-on\"\ntemp=\"$temp\"\nspundown=\"0\"\nnumErrors=\"0\"\n";
 }
 $ini .= "[\"flash\"]\nname=\"flash\"\ndevice=\"sda\"\nid=\"Example_Flash\"\nstatus=\"DISK_OK\"\ncolor=\"green-on\"\ntemp=\"*\"\nspundown=\"0\"\nnumErrors=\"0\"\n";
-$h->file('unraid/disks.ini', $ini, ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/disks.ini', 'command' => 'Unraid emhttpd state file (fields cut to the ones the tests read)']);
+$h->file('platforms/unraid/disks.ini', $ini, ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/disks.ini', 'command' => 'Unraid emhttpd state file (fields cut to the ones the tests read)']);
 $h->write($out, [
-  'id' => 'unraid-as6706t',
+  'id' => 'asustor-as6706t',
   'description' => 'Asustor AS6706T (Lockerstor 6 Gen2) running Unraid: six SATA bays on an ASM1166, two NVMe drives as the pool cache/cache2.',
   'source' => 'example',
   'written' => '2026-12-05',

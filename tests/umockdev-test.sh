@@ -15,7 +15,7 @@ for m in hosts/*/manifest.json; do
   if [ $rc = 0 ] && [ -n "$want" ] && [ "$(comm -23 <(echo "$want") <(echo "$got"))" = "" ]; then echo "ok   umockdev loads $id: $(wc -l <<<"$want") disks in /sys/block with their sizes"
   else echo "FAIL umockdev $id: rc=$rc; missing: $(comm -23 <(echo "$want") <(echo "$got") | head -3 | tr '\n' ';') $(head -c 300 <<<"$got")"; fail=1; fi
 done
-T=$(mktemp); { echo '# a comment'; cat hosts/unraid-nvme-mini/sysfs.umockdev; } >"$T"
+T=$(mktemp); { echo '# a comment'; cat hosts/nvme-mini/sysfs.umockdev; } >"$T"
 if umockdev-run --device "$T" -- true >/dev/null 2>&1; then echo "FAIL control: umockdev-run took a file with a comment line"; fail=1; else echo "ok   control: umockdev-run refuses a file with a comment line in front"; fi
 rm -f "$T"
 exit $fail

@@ -1,22 +1,29 @@
 <?php
 /* SPDX-License-Identifier: CC0-1.0
- * capture.php OUT-DIR [--id NAME] [--root DIR] [--no-commands] [--smart] [--probe] [--keep-ids]
- * Records the storage hardware of THIS host into OUT-DIR in the format of this repository (manifest.json + files), read-only:
- *   sysfs.umockdev   every block device and its parents, the ata ports/links/SCSI hosts of their controllers, DMI
- *                    (umockdev text format, written here because umockdev-record is not on Unraid)
+ * capture.php OUT-DIR [--id NAME] [--root DIR] [--no-commands] [--smart] [--probe] [--keep-ids] [--from DIR]
+ * Records the storage hardware of THIS Linux host into OUT-DIR in the format of this repository (manifest.json + files),
+ * read-only. tools/capture.py is the same capture in Python (for hosts without PHP); on the same input both write the
+ * same bytes (tests/capture-same-test.sh). This one is for hosts with PHP and no Python, such as Unraid.
+ *   sysfs.umockdev   every block device and its parents, the ata ports/links/SCSI hosts of their controllers, DMI, and
+ *                    udev's database entries of the nodes (umockdev text format, written here because umockdev-record is
+ *                    not on every host)
  *   lsblk.json       lsblk --json --output-all --bytes
  *   lspci.txt        lspci -nn -vmm -D
+ *   nvme/<ctrl>.id-ctrl.json  nvme id-ctrl -o json /dev/<ctrl> (when nvme-cli is installed)
+ *   dmidecode.txt    dmidecode -t 0 -t 1 -t 2 (firmware, system, board; when dmidecode is installed and runs, as root)
  *   smartctl/<dev>.json  smartctl --json=o -x -n standby (only with --smart; drives in standby are skipped, never woken)
  *   blkid.export     blkid -p -o export (only with --probe: it READS every device, which spins up sleeping drives)
- *   unraid/          /var/local/emhttp/disks.ini, devs.ini and smart/* when present (Unraid's own state files)
+ *   platforms/unraid/  /var/local/emhttp/disks.ini, devs.ini and smart/* when present (Unraid's own state files)
  * Then it anonymises every file the same way: drive serials, WWNs, file system / partition / table UUIDs, the host name,
- * DMI serials and asset tags (not read at all), MAC and IPv4 addresses. A value found in any source is replaced in every
- * file with the same stand-in. Afterwards each original value is searched for again: one left anywhere = exit 3, and
- * OUT-DIR is removed. Review the result before sharing it; the manifest says what was replaced.
+ * dmidecode's serials, UUIDs and asset tags (sysfs DMI serials are not read at all), MAC and IPv4 addresses. A value found
+ * in any source is replaced in every file with the same stand-in. Afterwards each original value is searched for again:
+ * one left anywhere = exit 3, and nothing is written. Review the result before sharing it; the manifest says what was
+ * replaced. SOURCE_DATE_EPOCH, when set, gives the manifest's "written" date (UTC).
  * --root DIR reads DIR/sys, DIR/dev, DIR/var instead of / (to re-capture a fixture tree); --no-commands runs no command;
  * --keep-ids skips anonymisation (only for tests on trees that hold no real data); --from DIR takes lsblk.json, lspci.txt,
- * blkid.export and smartctl/*.json from DIR instead of running the commands (implies --no-commands).
- * Needs PHP 7.2+ (Unraid 6.7 and later have it). Writes only OUT-DIR. */
+ * blkid.export, dmidecode.txt, smartctl/*.json and nvme/*.id-ctrl.json from DIR instead of running the commands (implies
+ * --no-commands).
+ * Needs PHP 7.4+ (proc_open with an argument list). Writes only OUT-DIR. */
 
 $o = ['id' => null, 'root' => '', 'from' => '', 'cmd' => true, 'smart' => false, 'probe' => false, 'anon' => true];
 $args = array_slice($argv, 1); $out = null;
@@ -33,7 +40,9 @@ for ($i = 0; $i < count($args); $i++) {
   }
 }
 if ($out === null) { fwrite(STDERR, "usage: capture.php OUT-DIR [--id NAME] [--root DIR] [--no-commands] [--smart] [--probe] [--keep-ids] [--from DIR]\n"); exit(2); }
+if ($o['id'] !== null && !preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $o['id'])) { fwrite(STDERR, "--id: letters, digits, \".\", \"_\" and \"-\" only\n"); exit(2); }
 if (file_exists($out)) { fwrite(STDERR, "$out exists; give a new directory\n"); exit(2); }
+if ($o['root'] !== '') { $rr = realpath($o['root']); if ($rr === false) { fwrite(STDERR, "no directory {$o['root']}\n"); exit(2); } $o['root'] = rtrim($rr, '/'); }
 $R = $o['root'];
 $S = "$R/sys";
 
@@ -124,7 +133,7 @@ foreach ($devs as $p => $d) {
   ksort($d['L']); foreach ($d['L'] as $k => $v) $um .= "L: $k=$v\n";
 }
 
-$files = ['sysfs.umockdev' => [$um, ['kind' => 'umockdev', 'layer' => 'hardware', 'command' => 'tools/capture.php (umockdev-record format)']]];
+$files = ['sysfs.umockdev' => [$um, ['kind' => 'umockdev', 'layer' => 'hardware', 'command' => 'tools/capture.php or tools/capture.py (umockdev-record format)']]];
 $run = function (array $argv) { $p = @proc_open($argv, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp);
   if (!is_resource($p)) return [null, 'cannot start']; $so = stream_get_contents($pp[1]); $se = stream_get_contents($pp[2]); fclose($pp[1]); fclose($pp[2]); $rc = proc_close($p);
   return [$rc === 0 ? $so : null, "rc=$rc " . trim($se)]; };
@@ -142,6 +151,14 @@ if ($o['cmd']) {
     if ($t === null && !is_array($j)) { $warn[] = "smartctl /dev/$b: $err (2 = could not open: run as root, or the drive is in standby and was skipped on purpose)"; continue; }
     $files["smartctl/$b.json"] = [$t, ['kind' => 'smartctl', 'layer' => 'hardware', 'device' => $b, 'command' => "smartctl --json=o -x -n standby /dev/$b"]];
   }
+  foreach (@scandir("$S/class/nvme") ?: [] as $c) {   // the controller's identify data (serial, NQN, FGUID are replaced below)
+    if (!preg_match('/^nvme\d+$/', $c)) continue;
+    [$t, $err] = $run(['nvme', 'id-ctrl', '-o', 'json', "/dev/$c"]);
+    if ($t === null) { $warn[] = "nvme id-ctrl /dev/$c: $err"; continue; }
+    $files["nvme/$c.id-ctrl.json"] = [$t, ['kind' => 'nvme-id-ctrl', 'layer' => 'hardware', 'device' => $c, 'command' => "nvme id-ctrl -o json /dev/$c"]];
+  }
+  [$t, $err] = $run(['dmidecode', '-t', '0', '-t', '1', '-t', '2']);
+  if ($t !== null) $files['dmidecode.txt'] = [$t, ['kind' => 'dmidecode', 'layer' => 'hardware', 'command' => 'dmidecode -t 0 -t 1 -t 2']]; else $warn[] = "dmidecode: $err";
   if ($o['probe']) {
     $nodes = []; foreach ($devs as $d) if ($d['N'] !== null && preg_match('#^(sd|nvme)#', $d['N'])) $nodes[] = "/dev/{$d['N']}";
     [$t, $err] = $run(array_merge(['blkid', '-p', '-o', 'export'], $nodes));
@@ -151,13 +168,18 @@ if ($o['cmd']) {
 if ($o['from'] !== '') {   // command output made earlier (or elsewhere), anonymised like a fresh capture: lsblk.json, lspci.txt, blkid.export, smartctl/*.json
   foreach (['lsblk.json' => 'lsblk', 'lspci.txt' => 'lspci', 'blkid.export' => 'blkid'] as $f => $kind)
     if (is_file("{$o['from']}/$f")) $files[$f] = [file_get_contents("{$o['from']}/$f"), ['kind' => $kind, 'layer' => 'hardware', 'command' => "from $f"]];
-  foreach (glob("{$o['from']}/smartctl/*.json") ?: [] as $f)
+  // only plain names: they become paths and manifest entries
+  foreach (glob("{$o['from']}/smartctl/*.json") ?: [] as $f) if (preg_match('/^[A-Za-z0-9_.:-]+$/', basename($f)))
     $files['smartctl/' . basename($f)] = [file_get_contents($f), ['kind' => 'smartctl', 'layer' => 'hardware', 'device' => basename($f, '.json'), 'command' => 'from smartctl/' . basename($f)]];
+  foreach (glob("{$o['from']}/nvme/*.id-ctrl.json") ?: [] as $f) if (preg_match('/^[A-Za-z0-9_.:-]+$/', basename($f)))
+    $files['nvme/' . basename($f)] = [file_get_contents($f), ['kind' => 'nvme-id-ctrl', 'layer' => 'hardware', 'device' => basename($f, '.id-ctrl.json'), 'command' => 'from nvme/' . basename($f)]];
+  if (is_file("{$o['from']}/dmidecode.txt")) $files['dmidecode.txt'] = [file_get_contents("{$o['from']}/dmidecode.txt"), ['kind' => 'dmidecode', 'layer' => 'hardware', 'command' => 'from dmidecode.txt']];
 }
+/* platform layers: files of one NAS system, under platforms/<name>/ (Unraid's emhttpd state files) */
 foreach (['disks.ini', 'devs.ini'] as $f) if (is_readable("$R/var/local/emhttp/$f"))
-  $files["unraid/$f"] = [file_get_contents("$R/var/local/emhttp/$f"), ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => "/var/local/emhttp/$f", 'command' => "copy of /var/local/emhttp/$f"]];
+  $files["platforms/unraid/$f"] = [file_get_contents("$R/var/local/emhttp/$f"), ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'platform' => 'unraid', 'mount' => "/var/local/emhttp/$f", 'command' => "copy of /var/local/emhttp/$f"]];
 foreach (glob("$R/var/local/emhttp/smart/*") ?: [] as $f) if (is_file($f) && preg_match('/^[A-Za-z0-9_.-]+$/', basename($f)))
-  $files['unraid/smart/' . basename($f)] = [file_get_contents($f), ['kind' => 'unraid-smart', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/smart/' . basename($f), 'command' => 'copy of /var/local/emhttp/smart/' . basename($f)]];
+  $files['platforms/unraid/smart/' . basename($f)] = [file_get_contents($f), ['kind' => 'unraid-smart', 'layer' => 'unraid-state', 'platform' => 'unraid', 'mount' => '/var/local/emhttp/smart/' . basename($f), 'command' => 'copy of /var/local/emhttp/smart/' . basename($f)]];
 
 /* ---- anonymisation ----
  * 1. collect every identifier from every source (also attributes that are not recorded), as one of two shapes:
@@ -180,7 +202,7 @@ $hexOf = function (string $v): ?string {   // canonical hex of an identifier wri
 };
 $add = function ($v, string $kind, bool $text = false, ?string $like = null) use (&$secrets, $hexOf) {   // $like: share that value's stand-in
   $v = trim((string)$v);
-  if (strlen($v) < 4 || preg_match('/^(0+|none|null|n\/a|unknown|default string|to be filled by o\.e\.m\.|unraid)$/i', $v)) return;
+  if (strlen($v) < 4 || preg_match('/^(0+|none|null|n\/a|unknown|default string|to be filled by o\.e\.m\.|unraid|not specified|not settable|not present|not applicable|(system|base board|chassis) serial number|0123456789|123456789)$/i', $v)) return;
   $h = $text ? null : $hexOf($v);
   if ($h !== null) $secrets["h:$h"] = ['v' => $v, 'shape' => 'hex', 'kind' => $kind, 'h' => $h];
   else $secrets['t:' . strtolower($v)] = ['v' => $v, 'shape' => 'text', 'kind' => $kind] + ($like !== null ? ['like' => $like] : []);
@@ -255,13 +277,32 @@ $smartJson = function ($j, callable $add) use (&$smartJson) {
     elseif (is_array($v)) $smartJson($v, $add);
   }
 };
+// nvme id-ctrl JSON: the serial ("sn"), NQNs (serial or UUID inside), FGUID; any key that names a serial, uuid, guid or eui
+$nvmeJson = function ($j) use (&$nvmeJson, $add, $addAllHex) {
+  if (!is_array($j)) return;
+  foreach ($j as $k => $v) {
+    if (is_array($v)) { $nvmeJson($v); continue; }
+    if (!is_string($v)) continue;
+    if (preg_match('/^(sn|serial.*)$/i', (string)$k)) $add($v, 'serial', true);
+    elseif (preg_match('/nqn/i', (string)$k)) $addAllHex($v, 'nvme');
+    elseif (preg_match('/(uuid|guid|eui)/i', (string)$k)) $add($v, 'wwn');
+  }
+};
+// dmidecode: serial numbers, UUIDs and asset tags (types 0-2; also the chassis lines if a longer dump is given)
+$dmiText = function (string $t) use ($add) {
+  if (preg_match_all('/^\s*(Serial Number|UUID|Asset Tag):[ \t]*(.*)$/m', $t, $m, PREG_SET_ORDER))
+    foreach ($m as $x) $add($x[2], $x[1] === 'UUID' ? 'uuid' : 'dmi', $x[1] !== 'UUID');
+};
 foreach ($files as $f => [$t, $e]) {
-  if (($e['kind'] ?? '') === 'smartctl') { $j = json_decode($t, true); $smartJson($j, $add); $smartText(implode("\n", $j['smartctl']['output'] ?? [])); }
+  if (($e['kind'] ?? '') === 'nvme-id-ctrl') $nvmeJson(json_decode($t, true));
+  if (($e['kind'] ?? '') === 'dmidecode') $dmiText($t);
+  if (($e['kind'] ?? '') === 'smartctl') { $j = json_decode($t, true); $smartJson($j, $add); $out_ = $j['smartctl']['output'] ?? null; $smartText(is_array($out_) ? implode("\n", array_filter($out_, 'is_string')) : ''); }
   if (($e['kind'] ?? '') === 'unraid-smart') $smartText($t);
   if (($e['kind'] ?? '') === 'unraid-state') foreach (explode("\n", $t) as $line) if (preg_match('/^id="(.+)_([^_"]+)"$/', $line, $m)) $add($m[2], 'serial', true);
 }
 $host = trim((string)@file_get_contents("$R/proc/sys/kernel/hostname")) ?: ($R === '' ? php_uname('n') : '');
-if ($host !== '' && strtolower($host) !== 'tower') $add($host, 'hostname', true);   // "Tower" is Unraid's default name
+// a system's default name is not an identifier (Unraid "Tower", TrueNAS "truenas", OpenMediaVault, Proxmox "pve")
+if ($host !== '' && !in_array(strtolower($host), ['tower', 'localhost', 'truenas', 'openmediavault', 'pve'], true)) $add($host, 'hostname', true);
 
 /* 1b. stand-ins and the forms of each hex identifier */
 $skip = array_filter(explode(',', (string)getenv('HWFX_CAPTURE_SKIP_REDACT')));
@@ -292,10 +333,11 @@ $normText = function (string $v): string { $r = preg_replace('/[\s:.\-_\\\\]/', 
 $models = [];
 foreach ($devs as $d) foreach (['product_name', 'product_version', 'product_family', 'board_name', 'sys_vendor', 'model'] as $a) if (isset($d['A'][$a])) $models[] = $normText($d['A'][$a]);
 $alnum = function (string $v): string { return strtolower((string)preg_replace('/[^A-Za-z0-9]/', '', $v)); };
-/* length in characters after removing only ASCII punctuation, blanks and underscores, so "\u{c4}\u{e4}kk\u{f6}nen" counts 8, not 5 */
+/* length in characters after removing only ASCII punctuation, blanks and underscores, so "\u{c4}\u{e4}kk\u{f6}nen" counts 8, not 5:
+ * the bytes that start a UTF-8 character (the same count with or without mbstring, and in tools/capture.py) */
 $charLen = function (string $v): int {
   $x = (string)preg_replace('/[\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f]/', '', $v);
-  return function_exists('mb_strlen') ? mb_strlen($x, 'UTF-8') : (int)preg_match_all('/[\x00-\x7f\xc0-\xff]/', $x);
+  return (int)preg_match_all('/[\x00-\x7f\xc0-\xff]/', $x);
 };
 $isException = function (string $v) use ($normText, $charLen, $models): bool {
   $n = $normText($v);
@@ -315,7 +357,8 @@ foreach ($secrets as $key => $s) {
     foreach ($fh as $i => $x) $hexMap[$x] = $fn[$i];
   } else {
     $sv = $s['kind'] === 'hostname' ? 'host-example' : ($s['kind'] === 'label' ? 'label' . substr($seed, 0, 6) : 'EX' . strtoupper(substr($seed, 0, max(4, min(12, strlen($s['v']) - 2)))));
-    foreach ($textForms($s['v']) as $i => $form) if ($i === 0 || !in_array('encodings', $skip, true)) $textMap[$form] = $textForms($sv)[$i];
+    // a form that does not exist ("" : json_encode refuses a value that is not UTF-8) is not searched for
+    foreach ($textForms($s['v']) as $i => $form) if ($form !== '' && ($i === 0 || !in_array('encodings', $skip, true))) $textMap[$form] = $textForms($sv)[$i];
     if ($isException($s['v']) || in_array('token-only', $skip, true)) $exceptions[$s['v']] = $s['kind'];
   }
 }
@@ -343,7 +386,7 @@ $rewriteSmart = function ($j) use (&$rewriteSmart, $standIn) {   // the number o
   return $j;
 };
 if ($o['anon']) foreach ($files as $f => [$t, $e]) {
-  if (($e['kind'] ?? '') === 'smartctl' && is_array($j = json_decode($t, true))) $t = json_encode($rewriteSmart($j), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+  if (($e['kind'] ?? '') === 'smartctl' && is_array($j = json_decode($t, true)) && ($enc = json_encode($rewriteSmart($j), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) !== false) $t = "$enc\n";
   $t = strtr($t, $hexMap);
   if ($textRe) $t = preg_replace_callback($textRe, function ($m) use ($textSubLc) { return $textSubLc[strtolower($m[1])]; }, $t);
   if ($tokRe) $t = preg_replace_callback($tokRe, function ($m) use ($textTokLc) { return $textTokLc[strtolower($m[1])]; }, $t);
@@ -374,15 +417,26 @@ if ($o['anon']) foreach ($files as $f => [$t, $e]) {
 if ($left) { fwrite(STDERR, "anonymisation incomplete, nothing written:\n  " . implode("\n  ", array_unique($left)) . "\n"); exit(3); }
 
 $counts = array_count_values(array_column($secrets, 'kind'));
-$m = ['format' => 'unraid-hardware-fixtures', 'format_version' => 1, 'id' => $o['id'] ?? 'captured-host', 'description' => 'TODO: one line on what this host shows',
-  'source' => 'captured', 'written' => date('Y-m-d'),
-  'os' => ['name' => is_file("$R/etc/unraid-version") ? 'Unraid' : 'Linux', 'version' => preg_match('/version="([^"]+)"/', (string)@file_get_contents("$R/etc/unraid-version"), $mm) ? $mm[1] : null,
-           'kernel' => trim((string)@file_get_contents("$R/proc/sys/kernel/osrelease")) ?: null],
-  'tools' => [], 'anonymised' => $o['anon'] ? ['replaced' => $counts, 'mac' => 'replaced by 02:00:00:00:00:00', 'ipv4' => 'replaced by 192.0.2.1', 'dmi' => 'serials, UUID and asset tags not read',
+/* the OS: Unraid's version file, else os-release (NAME, VERSION_ID), else "Linux" */
+$osr = []; foreach (explode("\n", (string)@file_get_contents("$R/etc/os-release")) as $l) if (preg_match('/^([A-Z_]+)=("?)(.*)\2$/', $l, $mm)) $osr[$mm[1]] = $mm[3];
+$os = is_file("$R/etc/unraid-version") ? ['Unraid', preg_match('/version="([^"]+)"/', (string)@file_get_contents("$R/etc/unraid-version"), $mm) ? $mm[1] : null]
+  : [$osr['NAME'] ?? 'Linux', $osr['VERSION_ID'] ?? null];
+$platforms = []; foreach ($files as [$t, $e]) if (isset($e['platform'])) $platforms[$e['platform']] = true;
+$ascii = function (string $s): string { return (string)preg_replace('/[^\x20-\x7e]/', '?', $s); };   // stderr text in the manifest: printable ASCII
+$sde = getenv('SOURCE_DATE_EPOCH');
+$m = ['format' => 'hwfx', 'format_version' => 2, 'id' => $o['id'] ?? 'captured-host', 'description' => 'TODO: one line on what this host shows',
+  'source' => 'captured', 'written' => gmdate('Y-m-d', $sde !== false && ctype_digit($sde) ? (int)$sde : time()),
+  'os' => ['name' => $ascii($os[0]), 'version' => $os[1] === null ? null : $ascii($os[1]), 'kernel' => $ascii(trim((string)@file_get_contents("$R/proc/sys/kernel/osrelease"))) ?: null],
+  'tools' => [], 'anonymised' => $o['anon'] ? ['replaced' => $counts, 'mac' => 'replaced by 02:00:00:00:00:00', 'ipv4' => 'replaced by 192.0.2.1',
+    'dmi' => isset($files['dmidecode.txt']) ? 'sysfs: serials, UUID and asset tags not read; dmidecode.txt: replaced' : 'serials, UUID and asset tags not read',
     'token_only' => array_values(array_map(function ($v, $k) { return "$k: " . strlen($v) . ' characters, short, generic or a model name: replaced and checked as a whole token only'; }, array_keys($exceptions), $exceptions))] : 'no (--keep-ids)',
-  'warnings' => $warn, 'files' => []];
-if ($o['cmd']) foreach (['lsblk' => ['lsblk', '--version'], 'smartctl' => ['smartctl', '--version']] as $k => $argv) { [$t] = $run($argv); if ($t !== null) $m['tools'][$k] = strtok(trim($t), "\n"); }
-mkdir($out, 0755, true);
-foreach ($files as $f => [$t, $e]) { @mkdir(dirname("$out/$f"), 0755, true); file_put_contents("$out/$f", $t); $m['files'][] = ['path' => $f] + $e; }
-file_put_contents("$out/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+  'warnings' => array_map($ascii, $warn), 'platforms' => array_keys($platforms), 'files' => []];
+if ($o['cmd']) foreach (['lsblk' => ['lsblk', '--version'], 'smartctl' => ['smartctl', '--version'], 'nvme' => ['nvme', 'version'], 'dmidecode' => ['dmidecode', '--version']] as $k => $argv) { [$t] = $run($argv); if ($t !== null) $m['tools'][$k] = $ascii((string)strtok(trim($t), "\n")); }
+foreach ($files as $f => [$t, $e]) $m['files'][] = ['path' => $f] + $e;
+$mj = json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+if ($mj === false) { fwrite(STDERR, "cannot encode the manifest: " . json_last_error_msg() . "; nothing written\n"); exit(2); }
+$wfail = function ($what) { fwrite(STDERR, "cannot write $what (the output directory is incomplete)\n"); exit(2); };
+if (!@mkdir($out, 0755, true)) $wfail($out);
+foreach ($files as $f => [$t, $e]) { if (!is_dir(dirname("$out/$f")) && !@mkdir(dirname("$out/$f"), 0755, true)) $wfail(dirname("$out/$f")); if (file_put_contents("$out/$f", $t) === false) $wfail("$out/$f"); }
+if (file_put_contents("$out/manifest.json", "$mj\n") === false) $wfail("$out/manifest.json");
 fwrite(STDERR, "wrote $out: " . count($files) . " files, " . count($devs) . " sysfs records, " . count($secrets) . " identifiers replaced" . ($exceptions ? ', ' . count($exceptions) . ' short or generic ones as whole tokens only (listed in the manifest)' : '') . ($warn ? "; warnings:\n  " . implode("\n  ", $warn) : '') . "\n");

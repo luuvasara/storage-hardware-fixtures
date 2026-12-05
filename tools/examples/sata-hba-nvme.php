@@ -4,9 +4,9 @@
  * controller, a SAS drive behind an HBA (Broadcom SAS 9300-8i, SAS3008 1000:0097) holding an encrypted array disk, two NVMe
  * drives in a btrfs pool called "nvme", an unassigned NVMe drive whose controller name (nvme2) equals a pool slot name, a
  * zfs mirror of two SATA SSDs, the USB flash drive, and the virtual devices Unraid makes (md, dm, loop).
- * Model strings are datasheet model numbers; sizes follow the IDEMA LBA formula. Run: php tools/examples/unraid-sata-hba-nvme.php */
+ * Model strings are datasheet model numbers; sizes follow the IDEMA LBA formula. Run: php tools/examples/sata-hba-nvme.php */
 require __DIR__ . '/../hostgen.php';
-$out = ($argv[1] ?? __DIR__ . '/../../hosts') . '/unraid-sata-hba-nvme';
+$out = ($argv[1] ?? __DIR__ . '/../../hosts') . '/sata-hba-nvme';
 $h = new HostGen();
 $pci = '/devices/pci0000:00';
 $sata = $h->pci("$pci/0000:00:17.0", '8086:7a62', '8086:7270', '0x010601', [], 'ahci');
@@ -116,8 +116,8 @@ id="Cruzer_Fit"
 type="Flash"
 
 INI;
-$h->file('unraid/disks.ini', $disksIni, ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/disks.ini', 'command' => 'Unraid emhttpd state file (array and pool slots; fields cut to the ones the tests read)']);
-$h->file('unraid/devs.ini', "[\"dev1\"]\nname=\"dev1\"\ndevice=\"nvme2n1\"\nid=\"CT4000P3PSSD8_NV002\"\n[\"dev2\"]\nname=\"dev2\"\ndevice=\"sdz\"\nid=\"gone\"\n",
+$h->file('platforms/unraid/disks.ini', $disksIni, ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/disks.ini', 'command' => 'Unraid emhttpd state file (array and pool slots; fields cut to the ones the tests read)']);
+$h->file('platforms/unraid/devs.ini', "[\"dev1\"]\nname=\"dev1\"\ndevice=\"nvme2n1\"\nid=\"CT4000P3PSSD8_NV002\"\n[\"dev2\"]\nname=\"dev2\"\ndevice=\"sdz\"\nid=\"gone\"\n",
   ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/devs.ini', 'command' => 'Unraid emhttpd state file (unassigned devices; dev2 is a drive that went away)']);
 $h->file('cmd/btrfs-filesystem-show.txt', "Label: none  uuid: bbbbbbbb-0000-4000-8000-00000000000b\n\tTotal devices 2 FS bytes used 1\n\tdevid    1 size 1 used 1 path /dev/nvme1n1p1\n\tdevid    2 size 1 used 1 path /dev/nvme0n1p1\n\n",
   ['kind' => 'btrfs-show', 'layer' => 'hardware', 'command' => 'btrfs filesystem show --mounted --raw']);
@@ -126,7 +126,7 @@ $h->file('cmd/zpool-status-P.txt', "  pool: tank\n state: ONLINE\nconfig:\n\n\tN
 $h->file('cmd/zpool-status-gP.txt', "  pool: tank\n state: ONLINE\nconfig:\n\n\tNAME                      STATE     READ WRITE CKSUM\n\ttank                      ONLINE       0     0     0\n\t  1111111111111111111     ONLINE       0     0     0\n\t    2222222222222222222   ONLINE       0     0     0\n\t    3333333333333333333   ONLINE       0     0     0\n\nerrors: No known data errors\n",
   ['kind' => 'zpool-status-gP', 'layer' => 'hardware', 'command' => 'zpool status -gP']);
 $h->write($out, [
-  'id' => 'unraid-sata-hba-nvme',
+  'id' => 'sata-hba-nvme',
   'description' => 'Unraid server: parity and a data disk on the chipset SATA, an encrypted SAS data disk behind a SAS3008 HBA, a btrfs pool of two NVMe drives named "nvme", an unassigned NVMe drive, a zfs mirror of two SATA SSDs, the USB flash drive, md/dm/loop devices.',
   'source' => 'example',
   'written' => '2026-12-05',

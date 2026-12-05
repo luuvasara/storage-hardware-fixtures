@@ -3,12 +3,12 @@
  * The serial of a SATA or SAS drive where real hosts have it: no sysfs "serial" attribute, the serial in VPD page 0x80 of
  * the SCSI device (binary, written byte for byte from an H: line), and udev's database /run/udev/data/b<maj>:<min> with
  * ID_SERIAL / ID_SERIAL_SHORT (ID_ properties are udev's: not in uevent). Checked against each SATA/SAS disk of
- * hosts/unraid-16bay-sata-jbod and hosts/unraid-sata-hba-nvme, with lsblk.json's serial as the expected value.
+ * hosts/16bay-sata-jbod and hosts/sata-hba-nvme, with lsblk.json's serial as the expected value.
  * Run: php tests/udev-test.php */
 require __DIR__ . '/../lib/hwfx.php';
 $fail = 0; $is = function ($what, $ok) use (&$fail) { echo ($ok ? 'ok   ' : 'FAIL ') . "$what\n"; if (!$ok) $fail = 1; };
 $W = __DIR__ . '/.work/udev'; exec('rm -rf ' . escapeshellarg($W));
-foreach (['unraid-16bay-sata-jbod', 'unraid-sata-hba-nvme'] as $id) {
+foreach (['16bay-sata-jbod', 'sata-hba-nvme'] as $id) {
   $host = __DIR__ . "/../hosts/$id"; $R = "$W/$id"; hwfx_load($host, $R);
   $n = 0; $bad = [];
   foreach (hwfx_json($host, 'lsblk')['blockdevices'] as $b) {

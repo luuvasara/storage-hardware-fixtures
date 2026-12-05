@@ -202,8 +202,12 @@ class HostGen {
       $files[] = ['path' => 'blkid.export', 'kind' => 'blkid', 'layer' => 'hardware', 'command' => 'blkid -p -o export <every disk and partition node>'];
     }
     ksort($this->files);
-    foreach ($this->files as $p => [$c, $e]) { $put($p, $c); $files[] = $e; }
-    $m = ['format' => 'unraid-hardware-fixtures', 'format_version' => 1] + $manifest + ['files' => $files];
+    $platforms = [];
+    foreach ($this->files as $p => [$c, $e]) {   // a file under platforms/<name>/ belongs to that platform's layer
+      if (preg_match('#^platforms/([a-z0-9]+)/#', $p, $pm)) { $e['platform'] = $pm[1]; $platforms[$pm[1]] = true; }
+      $put($p, $c); $files[] = $e;
+    }
+    $m = ['format' => 'hwfx', 'format_version' => 2] + $manifest + ['platforms' => array_keys($platforms), 'files' => $files];
     $put('manifest.json', json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
   }
 }

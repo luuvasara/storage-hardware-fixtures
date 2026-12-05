@@ -3,9 +3,9 @@
  * Example host (example data): a small NVMe-only Unraid box on an Intel N100 (Alder Lake-N) board: two M.2 NVMe drives on
  * the CPU's PCIe root ports at Gen3 x1 and x2, no SATA drive, the USB flash drive; Unraid 7 with no array, one btrfs pool
  * "fast" of both NVMe drives. Model strings per the vendors' datasheets, PCI ids per pci.ids, sizes by the IDEMA formula.
- * Run: php tools/examples/unraid-nvme-mini.php [hosts dir] */
+ * Run: php tools/examples/nvme-mini.php [hosts dir] */
 require __DIR__ . '/../hostgen.php';
-$out = ($argv[1] ?? __DIR__ . '/../../hosts') . '/unraid-nvme-mini';
+$out = ($argv[1] ?? __DIR__ . '/../../hosts') . '/nvme-mini';
 $h = new HostGen();
 $h->dev('/devices/virtual/dmi/id', 'dmi', ['sys_vendor' => 'Example Systems', 'product_name' => 'Mini PC N100', 'board_vendor' => 'Example Systems',
   'board_name' => 'N100 Board', 'bios_vendor' => 'American Megatrends International, LLC.', 'bios_version' => 'EX1.00', 'bios_date' => '01/01/2025']);
@@ -30,14 +30,14 @@ $h->dev($usb, 'scsi', ['vendor' => 'SanDisk', 'model' => 'Cruzer Fit', 'rev' => 
 $h->disk($usb, ['kname' => 'sda', 'model' => 'Cruzer Fit', 'vendor' => 'SanDisk ', 'serial' => 'EXFL0001', 'tran' => 'usb', 'hctl' => '0:0:0:0', 'sectors' => 62521344, 'rota' => false, 'removable' => 1,
   'links' => ['by-id/usb-SanDisk_Cruzer_Fit_EXFL0001-0:0'], 'part_links' => [], 'ptable' => ['PTUUID' => '0e0a0001', 'PTTYPE' => 'dos'],
   'parts' => [[2048, 62519296, ['LABEL' => 'UNRAID', 'UUID' => '0E0A-0001', 'BLOCK_SIZE' => 512, 'TYPE' => 'vfat', 'USAGE' => 'filesystem', 'LABEL_LINK' => ['by-label/UNRAID']]]]]);
-$h->file('unraid/disks.ini', "[\"fast\"]\nname=\"fast\"\ndevice=\"nvme0n1\"\nid=\"{$ids[0]}\"\ntype=\"Cache\"\ndeviceSb=\"nvme0n1p1\"\nfsType=\"btrfs\"\ntemp=\"41\"\n"
+$h->file('platforms/unraid/disks.ini', "[\"fast\"]\nname=\"fast\"\ndevice=\"nvme0n1\"\nid=\"{$ids[0]}\"\ntype=\"Cache\"\ndeviceSb=\"nvme0n1p1\"\nfsType=\"btrfs\"\ntemp=\"41\"\n"
   . "[\"fast2\"]\nname=\"fast2\"\ndevice=\"nvme1n1\"\nid=\"{$ids[1]}\"\ntype=\"Cache\"\ndeviceSb=\"nvme1n1p1\"\ntemp=\"44\"\n"
   . "[\"flash\"]\nname=\"flash\"\ndevice=\"sda\"\nid=\"Cruzer_Fit_EXFL0001\"\ntype=\"Flash\"\n",
   ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/disks.ini', 'command' => 'Unraid emhttpd state file (fields cut to the ones the tests read)']);
 $h->file('cmd/btrfs-filesystem-show.txt', "Label: none  uuid: $uuid\n\tTotal devices 2 FS bytes used 1\n\tdevid    1 size 1 used 1 path /dev/nvme0n1p1\n\tdevid    2 size 1 used 1 path /dev/nvme1n1p1\n\n",
   ['kind' => 'btrfs-show', 'layer' => 'hardware', 'command' => 'btrfs filesystem show --mounted --raw']);
 $h->write($out, [
-  'id' => 'unraid-nvme-mini',
+  'id' => 'nvme-mini',
   'description' => 'Small NVMe-only Unraid box (Intel N100 class): two NVMe drives on CPU root ports at Gen3 x1/x2, no SATA drives, no array, one btrfs pool "fast".',
   'source' => 'example',
   'written' => '2026-12-05',

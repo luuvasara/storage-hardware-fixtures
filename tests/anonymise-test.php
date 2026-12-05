@@ -9,9 +9,12 @@
  * Controls: --keep-ids must leave the values (the search can fail); HWFX_CAPTURE_SKIP_REDACT=<kind> must make the
  * capture's own verification refuse (exit 3) for each kind. Run: php tests/anonymise-test.php */
 require __DIR__ . '/../lib/hwfx.php';
+/* HWFX_CAPTURE=py runs tools/capture.py instead of tools/capture.php (the same cases, the same expectations) */
+$CAP = getenv('HWFX_CAPTURE') === 'py' ? 'python3 ' . escapeshellarg(__DIR__ . '/../tools/capture.py') : 'php ' . escapeshellarg(__DIR__ . '/../tools/capture.php');
+echo 'capture: ' . (getenv('HWFX_CAPTURE') === 'py' ? 'tools/capture.py' : 'tools/capture.php') . "\n";
 $fail = 0; $is = function ($what, $ok) use (&$fail) { echo ($ok ? 'ok   ' : 'FAIL ') . "$what\n"; if (!$ok) $fail = 1; };
 $W = __DIR__ . '/.work/anonymise'; exec('rm -rf ' . escapeshellarg($W));
-$host = __DIR__ . '/../hosts/unraid-sata-hba-nvme';
+$host = __DIR__ . '/../hosts/sata-hba-nvme';
 $R = "$W/root"; hwfx_load($host, $R);
 $put = function ($f, $v) { @mkdir(dirname($f), 0755, true); file_put_contents($f, $v); };
 $sdc = realpath("$R/sys/block/sdc"); $scsi = realpath("$sdc/device"); $ns = realpath("$R/sys/block/nvme0n1"); $ctl = realpath("$ns/device");
@@ -23,6 +26,11 @@ $P = [
   'partname' => 'secret-partition-name', 'splabel' => "Media Vault \u{e4}12", 'embedded' => 'QX7RT2KP9M',
   'splabel_plain' => 'Media_Vault_12', 'pname' => "Data Store \u{f6}x", 'pname_plain' => 'Data_Store_x', /* udev's plain forms drop what they cannot keep */ 'nalabel' => "\u{c4}\u{e4}kk\u{f6}nen", 'label' => 'mediadisk7', 'fsuuid' => 'aaaaaaaa-0000-4000-8000-000000000003', 'fatlabel' => 'FATLBL42',
   'vpd_serial' => 'VPD8SER77Q',   // a SATA serial known only from vpd_pg80 (no sysfs serial, no udev entry, not in lsblk)
+  // encodings: a FAT label in Latin-1 (not UTF-8: json_encode refuses it), a partition name with a slash and quotes
+  'latin1' => "Caf\xe9 Disk9", 'slashname' => 'my/"quoted" part',
+  // nvme id-ctrl (serial padded with blanks, the NQN carrying it, FGUID) and dmidecode (system/board serials, UUID, asset tag)
+  'idc_serial' => 'S4EWNX0R123456', 'fguid' => 'a1b2c3d4-e5f6-4a5b-8c7d-0123456789ab', 'dmi_serial' => 'DMISER12345X',
+  'dmi_uuid' => '4c4c4544-0042-3510-8051-b2c04f4a3332', 'board_serial' => '.7XYZ123.CN1234567890AB.', 'asset' => 'ASSET-TAG-9981',
 ];
 // sysfs attributes
 $put("$scsi/wwid", "naa.{$P['wwn']}\n"); $put("$scsi/sas_address", "0x{$P['sas']}\n");
@@ -53,21 +61,34 @@ $F = "$W/from"; mkdir("$F/smartctl", 0755, true);
 $ls = hwfx_json($host, 'lsblk');
 foreach ($ls['blockdevices'] as &$b) { if ($b['kname'] === 'sdb') $b['children'][0]['label'] = $P['splabel']; if ($b['kname'] === 'sdf') $b['children'][0]['label'] = $P['nalabel']; }
 unset($b);
+foreach ($ls['blockdevices'] as &$b) if ($b['kname'] === 'sde') $b['children'][0]['partlabel'] = $P['slashname'];
+unset($b);
 foreach ($ls['blockdevices'] as &$b) if ($b['kname'] === 'sdc') { $b['serial'] = $P['embedded']; $b['id-link'] = "wwn-0x{$P['wwn']}"; $b['id'] = "35{$P['wwn']}"; $b['children'][0]['partlabel'] = $P['partname']; $b['children'][0]['partuuid'] = $P['partuuid']; $b['children'][0]['label'] = $P['label']; }
 unset($b);
 file_put_contents("$F/lsblk.json", json_encode($ls, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-file_put_contents("$F/blkid.export", hwfx_text($host, 'blkid') . "\nDEVNAME=/dev/sdb1\nLABEL=" . addcslashes($P['splabel'], ' ') . "\n\nDEVNAME=/dev/sdc1\nUUID={$P['fsuuid']}\nTYPE=crypto_LUKS\nPART_ENTRY_UUID={$P['partuuid']}\nPART_ENTRY_NAME={$P['partname']}\nLABEL={$P['label']}\nLABEL_FATBOOT={$P['fatlabel']}\nPTUUID={$P['ptuuid']}\n");
+file_put_contents("$F/blkid.export", hwfx_text($host, 'blkid') . "\nDEVNAME=/dev/sdb1\nLABEL=" . addcslashes($P['splabel'], ' ') . "\n\nDEVNAME=/dev/sde1\nLABEL_FATBOOT=" . addcslashes($P['latin1'], ' ') . "\n\nDEVNAME=/dev/sdc1\nUUID={$P['fsuuid']}\nTYPE=crypto_LUKS\nPART_ENTRY_UUID={$P['partuuid']}\nPART_ENTRY_NAME={$P['partname']}\nLABEL={$P['label']}\nLABEL_FATBOOT={$P['fatlabel']}\nPTUUID={$P['ptuuid']}\n");
 $out = ["smartctl 7.5 2025-04-30 r5714 [x86_64-linux-6.18.58-Unraid] (local build)", "Serial number:        {$P['serial']}", 'Logical Unit id:      0x' . $P['wwn'],
   'LU WWN Device Id: ' . $P['wwn'][0] . ' ' . substr($P['wwn'], 1, 6) . ' ' . substr($P['wwn'], 7), "SAS address = 0x{$P['sas']}", "attached SAS address = 0x{$P['attached_sas']}",
   'WWN: ' . implode(':', str_split($P['wwn'], 2))];
 file_put_contents("$F/smartctl/sdc.json", json_encode(['json_format_version' => [1, 0], 'smartctl' => ['output' => $out], 'serial_number' => $P['serial'],
   'wwn' => ['naa' => hexdec($P['wwn'][0]), 'oui' => hexdec(substr($P['wwn'], 1, 6)), 'id' => hexdec(substr($P['wwn'], 7))], 'logical_unit_id' => '0x' . $P['wwn'],
-  'scsi_sas_port_0' => ['phy_0' => ['sas_address' => "0x{$P['sas']}", 'attached_sas_address' => "0x{$P['attached_sas']}"]]], JSON_PRETTY_PRINT));
+  'scsi_sas_port_0' => ['phy_0' => ['sas_address' => "0x{$P['sas']}", 'attached_sas_address' => "0x{$P['attached_sas']}"]],
+  // what the re-encoding of smartctl's JSON must keep the same in both captures: floats, an empty object, number keys, a
+  // non-ASCII string, a slash, a big integer
+  'temperature' => ['current' => 38.5, 'ratio' => 0.0001, 'tiny' => 1e-7, 'big' => 1e20, 'whole' => 2.0], 'empty' => new stdClass(), 'numbered' => ['0' => 'a', '1' => 'b'],
+  'gapped' => ['1' => 'a', '3' => 'b'], 'vendor_text' => "Ger\u{e4}t / \u{1f4be}", 'power_on_time' => ['hours' => 9007199254740993]], JSON_PRETTY_PRINT));
 file_put_contents("$F/smartctl/nvme0n1.json", json_encode(['json_format_version' => [1, 0], 'smartctl' => ['output' => ["Serial Number:                      {$P['nv_serial']}",
   'Namespace 1 IEEE EUI-64:            ' . substr($P['eui'], 0, 6) . ' ' . substr($P['eui'], 6)]], 'serial_number' => $P['nv_serial'],
   'nvme_namespaces' => [['id' => 1, 'eui64' => ['oui' => hexdec(substr($P['eui'], 0, 6)), 'ext_id' => hexdec(substr($P['eui'], 6))], 'nguid' => $P['nguid']]]], JSON_PRETTY_PRINT));
 
-$cap = function ($dir, $extra = '', $env = '') use ($W, $R, $F) { exec("$env php " . escapeshellarg(__DIR__ . '/../tools/capture.php') . " $W/$dir --root $R --from $F $extra 2>&1", $o, $rc); return [$rc, implode("\n", $o)]; };
+// nvme id-ctrl as nvme-cli prints it, and dmidecode types 0-2
+mkdir("$F/nvme", 0755, true);
+file_put_contents("$F/nvme/nvme0.id-ctrl.json", json_encode(['vid' => 5197, 'sn' => str_pad($P['idc_serial'], 20), 'mn' => 'Samsung SSD 970 EVO Plus 1TB', 'fr' => '2B2QEXM7',
+  'ieee' => 9528, 'subnqn' => 'nqn.2014.08.org.nvmexpress:144d144d' . str_pad($P['idc_serial'], 20) . 'Samsung SSD 970 EVO Plus 1TB', 'fguid' => $P['fguid'], 'psds' => [['max_power' => 750]]], JSON_PRETTY_PRINT) . "\n");
+file_put_contents("$F/dmidecode.txt", "# dmidecode 3.6\nGetting SMBIOS data from sysfs.\nSMBIOS 3.3.0 present.\n\nHandle 0x0000, DMI type 0, 26 bytes\nBIOS Information\n\tVendor: American Megatrends Inc.\n\tVersion: 1.40\n\n"
+  . "Handle 0x0001, DMI type 1, 27 bytes\nSystem Information\n\tManufacturer: Example\n\tProduct Name: Example Board\n\tSerial Number: {$P['dmi_serial']}\n\tUUID: " . strtoupper($P['dmi_uuid']) . "\n\tSKU Number: Default string\n\n"
+  . "Handle 0x0002, DMI type 2, 15 bytes\nBase Board Information\n\tManufacturer: Example\n\tSerial Number: {$P['board_serial']}\n\tAsset Tag: {$P['asset']}\n\tLocation In Chassis: Default string\n");
+$cap = function ($dir, $extra = '', $env = '') use ($W, $R, $F, $CAP) { exec("$env $CAP $W/$dir --root $R --from $F $extra 2>&1", $o, $rc); return [$rc, implode("\n", $o)]; };
 $left = function ($dir) use ($W, $P) {
   $all = ''; foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$W/$dir", FilesystemIterator::SKIP_DOTS)) as $f) {
     $t = file_get_contents($f); $all .= $t . "\n";
@@ -91,12 +112,19 @@ $hits = $rc === 0 ? $left('anon') : ['(no output)'];
 $is('no planted identifier left in any form: ' . ($hits ? implode(', ', $hits) : count($P) . ' values clean'), !$hits);
 [$rc] = $cap('keep', '--keep-ids');
 $k = $left('keep');
-$is('control: --keep-ids leaves them (' . count($k) . ' of ' . count($P) . ' found, missing: ' . implode(',', array_diff(array_keys($P), $k)) . '), so the search can fail', $rc === 0 && array_values(array_diff(array_keys($P), $k)) === ['nsuuid', 'hostid']);   // those two live only in attributes that are never recorded
+$is('control: --keep-ids leaves them (' . count($k) . ' of ' . count($P) . ' found, missing: ' . implode(',', array_diff(array_keys($P), $k)) . '), so the search can fail', $rc === 0 && array_values(array_diff(array_keys($P), $k)) === ['nsuuid', 'hostid']);
+$mf = json_decode((string)@file_get_contents("$W/anon/manifest.json"), true);
+$is('the manifest lists nvme id-ctrl and dmidecode, and says dmidecode was replaced', in_array('nvme/nvme0.id-ctrl.json', array_column($mf['files'] ?? [], 'path'), true)
+  && in_array('dmidecode.txt', array_column($mf['files'] ?? [], 'path'), true) && strpos($mf['anonymised']['dmi'] ?? '', 'dmidecode.txt: replaced') !== false);
+$bk = (string)@file_get_contents("$W/anon/blkid.export");
+$is('a label that is not UTF-8 is replaced, not the gaps between characters (blkid.export still starts with DEVNAME=)', strpos($bk, 'DEVNAME=/dev/') === 0 && substr_count($bk, 'label') < 40);
+$sj = json_decode((string)@file_get_contents("$W/anon/smartctl/sdc.json"), true);
+$is('smartctl JSON is re-encoded with its values (floats, number keys, text)', ($sj['temperature']['current'] ?? null) === 38.5 && ($sj['numbered'] ?? null) === ['a', 'b'] && ($sj['vendor_text'] ?? null) === "Ger\u{e4}t / \u{1f4be}");   // those two live only in attributes that are never recorded
 $um = (string)@file_get_contents("$W/anon/sysfs.umockdev");
 preg_match('/^E: ID_FS_LABEL=(\S+)$/m', $um, $l1); preg_match('/^E: ID_FS_LABEL_ENC=(\S+)$/m', $um, $l2);
 $is('a plain udev label and its _ENC form get the same stand-in', isset($l1[1], $l2[1]) && $l1[1] === $l2[1] && strpos($l1[1], 'label') === 0);
 $is('identifying attributes are not recorded at all (hostid, hostnqn, subsysnqn, nguid, eui, uuid, wwid, sas_address)', $um !== '' && !preg_match('/^A: (hostid|hostnqn|subsysnqn|nguid|eui|uuid|wwid|sas_address)=/m', $um));
-foreach (['serial', 'wwn', 'uuid', 'label', 'encodings', 'token-only'] as $kind) {
+foreach (['serial', 'wwn', 'uuid', 'label', 'dmi', 'encodings', 'token-only'] as $kind) {
   [$rc, $msg] = $cap("skip-$kind", '', "HWFX_CAPTURE_SKIP_REDACT=$kind");
   $is("control: with the $kind redaction off the capture refuses (exit 3) and writes nothing", $rc === 3 && !file_exists("$W/skip-$kind"));
 }

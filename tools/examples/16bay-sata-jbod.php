@@ -6,9 +6,9 @@
  * partition layouts (MBR up to 2 TiB, GPT above, one disk cleared), Unraid's state files for the unassigned drives.
  * Model strings are datasheet model numbers (the factory suffix a hard drive appends to its ATA model is left out); sizes
  * follow the IDEMA LBA formula. PCI ids per pci.ids. Sources: README.md, "Example hosts".
- * Run: php tools/examples/unraid-16bay-sata-jbod.php [hosts dir] */
+ * Run: php tools/examples/16bay-sata-jbod.php [hosts dir] */
 require __DIR__ . '/../hostgen.php';
-$out = ($argv[1] ?? __DIR__ . '/../../hosts') . '/unraid-16bay-sata-jbod';
+$out = ($argv[1] ?? __DIR__ . '/../../hosts') . '/16bay-sata-jbod';
 $h = new HostGen();
 
 $h->pci('/devices/pci0000:00/0000:00:01.0', '8086:a70d', '8086:7270', '0x060400', ['8.0', 8, '32.0', 16], 'pcieport');   // CPU x16 slot, card is Gen3 x8
@@ -76,13 +76,13 @@ foreach ($DISKS as $i => [$bay, $k, $c, $port, $model, $gb, $content]) {
     . "197 Current_Pending_Sector  0x0032   200   200   000    Old_age   Always       -       0\n"
     . "199 UDMA_CRC_Error_Count    0x0032   200   200   000    Old_age   Always       -       $crc\n";
 }
-$h->file('unraid/devs.ini', $devs, ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/devs.ini',
+$h->file('platforms/unraid/devs.ini', $devs, ['kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => '/var/local/emhttp/devs.ini',
   'command' => 'Unraid 7.3 emhttpd state file (unassigned devices)']);
-foreach ($smart as $slot => $txt) $h->file("unraid/smart/$slot", $txt, ['kind' => 'unraid-smart', 'layer' => 'unraid-state',
+foreach ($smart as $slot => $txt) $h->file("platforms/unraid/smart/$slot", $txt, ['kind' => 'unraid-smart', 'layer' => 'unraid-state',
   'mount' => "/var/local/emhttp/smart/$slot", 'command' => 'smartctl -A as Unraid saves it per slot']);
 
 $h->write($out, [
-  'id' => 'unraid-16bay-sata-jbod',
+  'id' => '16bay-sata-jbod',
   'description' => 'Unraid server with a 16-bay SATA JBOD behind a PCIe switch card with four 4-port AHCI controllers (QXP-1600eS + TL-D1600S type); 12 drives, 4 empty bays (HDD3, HDD7, SSD3, SSD4).',
   'source' => 'example',
   'written' => '2026-12-05',
