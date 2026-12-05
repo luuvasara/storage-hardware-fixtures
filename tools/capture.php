@@ -168,8 +168,9 @@ foreach (glob("$R/var/local/emhttp/smart/*") ?: [] as $f) if (is_file($f) && pre
  *    smartctl's JSON objects that hold a WWN or EUI-64 as numbers (naa/oui/id, oui/ext_id) are rewritten from the stand-in.
  * 2. verify on the result, fail closed: every hex identifier is searched in each file with separators and case removed
  *    (and smartctl's number objects rebuilt to hex), every text identifier as a token; one hit = exit 3, nothing written.
- * HWFX_CAPTURE_SKIP_REDACT=<kind> leaves one kind unreplaced (serial, wwn, uuid, label, nvme, hostname): a test control
- * that proves step 2 catches what step 1 missed. */
+ * HWFX_CAPTURE_SKIP_REDACT=<kind> leaves one kind unreplaced (serial, wwn, uuid, label, nvme, hostname), "encodings" replaces
+ * text values only in their raw form, "token-only" replaces every text value only as a whole token: test controls that
+ * prove step 2 catches what step 1 missed. */
 $secrets = [];   // key => ['v' => original, 'shape' => hex|text, 'kind' => ..., 'h' => canonical hex]
 $hexOf = function (string $v): ?string {   // canonical hex of an identifier written in any of its forms, or null
   $x = strtolower(trim($v));
@@ -202,11 +203,14 @@ foreach ($devs as $p => $d) foreach (CAP_ID_ATTRS as $a => $kind) {
   $add($v, $kind);
 }
 // udev properties (E: lines; DEVLINKS and ID_SERIAL are composites of these, checked in step 2)
+$udevDecode = function (string $v): string { return preg_replace_callback('/\\\\x([0-9a-f]{2})/i', function ($m) { return chr(hexdec($m[1])); }, $v); };
 foreach ($devs as $d) foreach ($d['E'] as $k => $v) {
+  if (preg_match('/^ID_(FS_LABEL|PART_ENTRY_NAME)$/', $k) && isset($d['E']["{$k}_ENC"])) continue;   // the "_" form of the _ENC value: one of its encodings
+  if (preg_match('/_ENC$/', $k)) $v = $udevDecode($v);
   if (preg_match('/^ID_(SERIAL_SHORT|SCSI_SERIAL|NVME_SERIAL)$/', $k)) $add($v, 'serial', true);
   elseif (preg_match('/^ID_(WWN|WWN_WITH_EXTENSION|WWN_VENDOR_EXTENSION|SAS_ADDRESS|NVME_EUI64|NVME_NGUID)$/', $k)) $add($v, 'wwn');
   elseif (preg_match('/^ID_(FS_UUID|FS_UUID_ENC|FS_UUID_SUB|FS_UUID_SUB_ENC|PART_TABLE_UUID|PART_ENTRY_UUID|NVME_UUID)$/', $k)) $add($v, 'uuid');
-  elseif (preg_match('/^ID_(FS_LABEL|FS_LABEL_ENC|PART_ENTRY_NAME)$/', $k)) $add(preg_replace('/\\\\x([0-9a-f]{2})/i', '', $v), 'label', true);
+  elseif (preg_match('/^ID_(FS_LABEL|FS_LABEL_ENC|PART_ENTRY_NAME|PART_ENTRY_NAME_ENC)$/', $k)) $add($v, 'label', true);
   elseif (preg_match('/^(ID_PATH|ID_PATH_TAG)$/', $k) && preg_match_all('/(?:sas|fc|wwn)-(?:0x)?([0-9a-f]{12,16})/i', $v, $m)) foreach ($m[1] as $x) $add($x, 'wwn');
 }
 // lsblk
@@ -225,7 +229,7 @@ $walk(json_decode($files['lsblk.json'][0] ?? '', true)['blockdevices'] ?? []);
 foreach (explode("\n", $files['blkid.export'][0] ?? '') as $line) {
   if (!preg_match('/^([A-Z_]+)=(.*)$/', $line, $m)) continue;
   if (preg_match('/^(UUID|UUID_SUB|PTUUID|PART_ENTRY_UUID)$/', $m[1])) $add($m[2], 'uuid');
-  elseif (preg_match('/^(LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)$/', $m[1])) $add($m[2], 'label', true);
+  elseif (preg_match('/^(LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)$/', $m[1])) $add(preg_replace('/\\\\(.)/s', '$1', $m[2]), 'label', true);
 }
 // smartctl: JSON fields, number objects, and the same values in the text lines (smartctl.output, Unraid's smart files)
 $smartText = function (string $t) use ($add) {
@@ -263,7 +267,28 @@ $forms = function (string $h): array {
   foreach ($f as $x) { $all[] = $x; $all[] = strtoupper($x); if (strpos($x, '0x') === 0) $all[] = '0x' . strtoupper(substr($x, 2)); }
   return $all;
 };
-$hexMap = []; $textMap = []; $standIn = [];
+$hexMap = []; $textMap = []; $standIn = []; $exceptions = [];
+/* every encoding a text value is printed in: raw, udev \xNN (everything but letters and digits, and only blanks and slashes),
+ * whitespace as "_" (udev's ID_FS_LABEL), blkid's backslash escape, JSON escape (with and without \uXXXX), hex (H: lines) */
+$textForms = function (string $v): array {
+  $udevAll = ''; $udevWs = '';
+  foreach (str_split($v) as $c) { $udevAll .= preg_match('/[A-Za-z0-9]/', $c) ? $c : sprintf('\\x%02x', ord($c)); $udevWs .= preg_match('#[\s/\\\\]#', $c) ? sprintf('\\x%02x', ord($c)) : $c; }
+  return [$v, $udevAll, $udevWs, preg_replace('/\s/', '_', $v), addcslashes($v, " \\\"'$`"), substr(json_encode($v), 1, -1), substr(json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1), bin2hex($v)];
+};
+/* short or generic values are replaced and checked only where they stand as a whole token (a substring rule would hit
+ * ordinary words); they are listed in the manifest */
+const CAP_GENERIC = ['cache', 'tank', 'data', 'disk', 'pool', 'boot', 'backup', 'media', 'flash', 'array', 'parity', 'nvme', 'ssd', 'hdd', 'unraid', 'storage', 'system'];
+$normText = function (string $v): string { return mb_strtolower(preg_replace('/[\s:.\-_\\\\]/u', '', $v)); };
+/* hardware model names (DMI, drive models): a host name like "thinkpad-x270" is the model's name, not an identifier of the
+ * machine, so it too is handled as a whole token */
+$models = [];
+foreach ($devs as $d) foreach (['product_name', 'product_version', 'product_family', 'board_name', 'sys_vendor', 'model'] as $a) if (isset($d['A'][$a])) $models[] = $normText($d['A'][$a]);
+$isException = function (string $v) use ($normText, $models): bool {
+  $n = $normText($v);
+  if (strlen($n) < 6 || in_array(strtolower($v), CAP_GENERIC, true)) return true;
+  foreach ($models as $m) if ($m !== '' && strpos($m, $n) !== false) return true;
+  return false;
+};
 foreach ($secrets as $key => $s) {
   if (in_array($s['kind'], $skip, true)) continue;
   $seed = hash('sha256', "hwfx|{$s['kind']}|" . strtolower($s['v']));
@@ -275,13 +300,21 @@ foreach ($secrets as $key => $s) {
     $fh = $forms($h); $fn = $forms($n);
     foreach ($fh as $i => $x) $hexMap[$x] = $fn[$i];
   } else {
-    $textMap[strtolower($s['v'])] = $s['kind'] === 'hostname' ? 'host-example' : ($s['kind'] === 'label' ? 'label' . substr($seed, 0, 6) : 'EX' . strtoupper(substr($seed, 0, max(4, min(12, strlen($s['v']) - 2)))));
+    $sv = $s['kind'] === 'hostname' ? 'host-example' : ($s['kind'] === 'label' ? 'label' . substr($seed, 0, 6) : 'EX' . strtoupper(substr($seed, 0, max(4, min(12, strlen($s['v']) - 2)))));
+    foreach ($textForms($s['v']) as $i => $form) if ($i === 0 || !in_array('encodings', $skip, true)) $textMap[$form] = $textForms($sv)[$i];
+    if ($isException($s['v']) || in_array('token-only', $skip, true)) $exceptions[$s['v']] = $s['kind'];
   }
 }
 uksort($hexMap, function ($a, $b) { return strlen($b) - strlen($a); });
-$textRe = null;
-if ($textMap) { $k = array_keys($textMap); usort($k, function ($a, $b) { return strlen($b) - strlen($a); });
-  $textRe = '/(?<![A-Za-z0-9])(' . implode('|', array_map(function ($x) { return preg_quote($x, '/'); }, $k)) . ')(?![A-Za-z0-9])/i'; }
+// substring replacement, longest first, case-insensitive; exceptions only as whole tokens
+$textSub = []; $textTok = [];
+foreach ($textMap as $from => $to) { $v = null; foreach ($exceptions as $x => $_) if (in_array($from, $textForms($x), true)) $v = $x; if ($v !== null) $textTok[$from] = $to; else $textSub[$from] = $to; }
+$byLen = function ($a, $b) { return strlen($b) - strlen($a); };
+uksort($textSub, $byLen); uksort($textTok, $byLen);
+$textRe = $textSub ? '/(' . implode('|', array_map(function ($x) { return preg_quote($x, '/'); }, array_keys($textSub))) . ')/i' : null;
+$tokRe = $textTok ? '/(?<![A-Za-z0-9])(' . implode('|', array_map(function ($x) { return preg_quote($x, '/'); }, array_keys($textTok))) . ')(?![A-Za-z0-9])/i' : null;
+$lcMap = function (array $m) { $o = []; foreach ($m as $k => $v) $o[strtolower($k)] = $v; return $o; };
+$textSubLc = $lcMap($textSub); $textTokLc = $lcMap($textTok);
 $macRe = '/\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/i';
 $ipRe = '/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/';
 $rewriteSmart = function ($j) use (&$rewriteSmart, $standIn) {   // the number objects, from the stand-in hex
@@ -298,7 +331,8 @@ $rewriteSmart = function ($j) use (&$rewriteSmart, $standIn) {   // the number o
 if ($o['anon']) foreach ($files as $f => [$t, $e]) {
   if (($e['kind'] ?? '') === 'smartctl' && is_array($j = json_decode($t, true))) $t = json_encode($rewriteSmart($j), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
   $t = strtr($t, $hexMap);
-  if ($textRe) $t = preg_replace_callback($textRe, function ($m) use ($textMap) { return $textMap[strtolower($m[1])]; }, $t);
+  if ($textRe) $t = preg_replace_callback($textRe, function ($m) use ($textSubLc) { return $textSubLc[strtolower($m[1])]; }, $t);
+  if ($tokRe) $t = preg_replace_callback($tokRe, function ($m) use ($textTokLc) { return $textTokLc[strtolower($m[1])]; }, $t);
   $t = preg_replace($macRe, '02:00:00:00:00:00', $t);
   $t = preg_replace($ipRe, '192.0.2.1', $t);
   $files[$f][0] = $t;
@@ -306,11 +340,18 @@ if ($o['anon']) foreach ($files as $f => [$t, $e]) {
 /* 2. verify, fail closed: no collected identifier may be left in any file, in any form */
 $left = [];
 if ($o['anon']) foreach ($files as $f => [$t, $e]) {
-  $norm = strtolower(preg_replace('/[\s:.\-]/', '', $t));
-  if (($e['kind'] ?? '') === 'smartctl') { $nums = []; $smartJson(json_decode($t, true), function ($v, $kind) use (&$nums) { $nums[] = $v; }); $norm .= '|' . strtolower(implode('|', $nums)); }
+  // the content decoded every way it can be encoded: raw, JSON strings, udev \xNN, backslash escapes, H: hex
+  $corpus = $t . "\n" . $udevDecode($t) . "\n" . preg_replace('/\\\\(.)/s', '$1', $t) . "\n";
+  $j = json_decode($t, true);
+  if (is_array($j)) array_walk_recursive($j, function ($v) use (&$corpus) { if (is_string($v)) $corpus .= "$v\n"; });
+  if (preg_match_all('/^H: [^=]+=([0-9a-fA-F]+)$/m', $t, $hm)) foreach ($hm[1] as $x) $corpus .= (string)@hex2bin(strlen($x) % 2 ? "0$x" : $x) . "\n";
+  if (($e['kind'] ?? '') === 'smartctl') { $nums = []; $smartJson($j, function ($v, $kind) use (&$nums) { $nums[] = $v; }); $corpus .= implode("\n", $nums) . "\n"; }
+  $norm = $normText($corpus);
   foreach ($secrets as $s) {
-    if ($s['shape'] === 'hex' ? strpos($norm, $s['h']) !== false : preg_match('/(?<![A-Za-z0-9])' . preg_quote($s['v'], '/') . '(?![A-Za-z0-9])/i', $t))
-      $left[] = "$f: a {$s['kind']} identifier";
+    if ($s['shape'] === 'hex') $hit = strpos($norm, $s['h']) !== false;
+    elseif (isset($exceptions[$s['v']]) && $isException($s['v'])) $hit = (bool)preg_match('/(?<![A-Za-z0-9])' . preg_quote($s['v'], '/') . '(?![A-Za-z0-9])/i', $corpus);
+    else $hit = strpos($norm, $normText($s['v'])) !== false;
+    if ($hit) $left[] = "$f: a {$s['kind']} identifier";
   }
   if (preg_match($macRe, str_replace('02:00:00:00:00:00', '', $t))) $left[] = "$f: a MAC address";
 }
@@ -321,10 +362,11 @@ $m = ['format' => 'unraid-hardware-fixtures', 'format_version' => 1, 'id' => $o[
   'source' => 'captured', 'written' => date('Y-m-d'),
   'os' => ['name' => is_file("$R/etc/unraid-version") ? 'Unraid' : 'Linux', 'version' => preg_match('/version="([^"]+)"/', (string)@file_get_contents("$R/etc/unraid-version"), $mm) ? $mm[1] : null,
            'kernel' => trim((string)@file_get_contents("$R/proc/sys/kernel/osrelease")) ?: null],
-  'tools' => [], 'anonymised' => $o['anon'] ? ['replaced' => $counts, 'mac' => 'replaced by 02:00:00:00:00:00', 'ipv4' => 'replaced by 192.0.2.1', 'dmi' => 'serials, UUID and asset tags not read'] : 'no (--keep-ids)',
+  'tools' => [], 'anonymised' => $o['anon'] ? ['replaced' => $counts, 'mac' => 'replaced by 02:00:00:00:00:00', 'ipv4' => 'replaced by 192.0.2.1', 'dmi' => 'serials, UUID and asset tags not read',
+    'token_only' => array_values(array_map(function ($v, $k) { return "$k: " . strlen($v) . ' characters, short, generic or a model name: replaced and checked as a whole token only'; }, array_keys($exceptions), $exceptions))] : 'no (--keep-ids)',
   'warnings' => $warn, 'files' => []];
 if ($o['cmd']) foreach (['lsblk' => ['lsblk', '--version'], 'smartctl' => ['smartctl', '--version']] as $k => $argv) { [$t] = $run($argv); if ($t !== null) $m['tools'][$k] = strtok(trim($t), "\n"); }
 mkdir($out, 0755, true);
 foreach ($files as $f => [$t, $e]) { @mkdir(dirname("$out/$f"), 0755, true); file_put_contents("$out/$f", $t); $m['files'][] = ['path' => $f] + $e; }
 file_put_contents("$out/manifest.json", json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
-fwrite(STDERR, "wrote $out: " . count($files) . " files, " . count($devs) . " sysfs records, " . count($secrets) . " identifiers replaced" . ($warn ? "; warnings:\n  " . implode("\n  ", $warn) : '') . "\n");
+fwrite(STDERR, "wrote $out: " . count($files) . " files, " . count($devs) . " sysfs records, " . count($secrets) . " identifiers replaced" . ($exceptions ? ', ' . count($exceptions) . ' short or generic ones as whole tokens only (listed in the manifest)' : '') . ($warn ? "; warnings:\n  " . implode("\n  ", $warn) : '') . "\n");

@@ -34,9 +34,25 @@ function hwfx_name(string $n, string $what): string {
   return $n;
 }
 
+/* a file of the host: $host/$rel must be that very path after realpath(), so no component of it (a parent directory or the
+ * file itself) may be a symlink and it must lie inside the host directory */
+function hwfx_hostfile(string $host, string $rel): string {
+  hwfx_relpath($rel, "$host file");
+  $base = realpath($host);
+  $f = $base === false ? false : realpath("$host/$rel");
+  if ($base === false || $f !== "$base/$rel" || !is_file($f)) throw new RuntimeException("hwfx: $host/$rel is missing, a link, or reached through a link");
+  return $f;
+}
+
+function hwfx_read(string $host, string $rel): string {
+  $t = file_get_contents(hwfx_hostfile($host, $rel));
+  if ($t === false) throw new RuntimeException("hwfx: cannot read $host/$rel");
+  return $t;
+}
+
 function hwfx_manifest(string $host): array {
   $f = "$host/manifest.json";
-  $m = json_decode((string)@file_get_contents($f), true);
+  $m = json_decode(hwfx_read($host, 'manifest.json'), true);
   if (!is_array($m)) throw new RuntimeException("hwfx: no readable manifest at $f");
   if (($m['format'] ?? null) !== 'unraid-hardware-fixtures' || (int)($m['format_version'] ?? 0) !== HWFX_FORMAT)
     throw new RuntimeException("hwfx: $f is not format unraid-hardware-fixtures version " . HWFX_FORMAT);
@@ -45,7 +61,7 @@ function hwfx_manifest(string $host): array {
     $p = hwfx_relpath((string)($e['path'] ?? ''), "$f files[$i]");
     if (isset($e['mount'])) hwfx_relpath(ltrim((string)$e['mount'], '/'), "$f files[$i] mount") && ((string)$e['mount'])[0] === '/' || hwfx_fail("$f files[$i]: mount must be absolute");
     if (isset($e['layer'])) hwfx_name((string)$e['layer'], "$f files[$i] layer");
-    if (!is_file("$host/$p") || is_link("$host/$p")) throw new RuntimeException("hwfx: $f: files[$i] $p is missing or a link");
+    hwfx_hostfile($host, $p);
   }
   return $m;
 }
@@ -60,7 +76,7 @@ function hwfx_files(string $host, string $kind): array {
 function hwfx_text(string $host, string $kind): string {
   $f = hwfx_files($host, $kind);
   if (count($f) !== 1) throw new RuntimeException("hwfx: $host has " . count($f) . " files of kind $kind, want 1");
-  return (string)file_get_contents("$host/{$f[0]['path']}");
+  return hwfx_read($host, $f[0]['path']);
 }
 
 function hwfx_json(string $host, string $kind): array {
@@ -237,14 +253,14 @@ function hwfx_load(string $host, string $root, array $opt = []): array {
   $want = function (string $l) use ($layers) { return $layers === null || in_array($l, $layers, true); };
   if ($want('hardware')) {
     $devs = [];
-    foreach (hwfx_files($host, 'umockdev') as $e) $devs = array_replace_recursive($devs, hwfx_parse_umockdev((string)file_get_contents("$host/{$e['path']}")));
+    foreach (hwfx_files($host, 'umockdev') as $e) $devs = array_replace_recursive($devs, hwfx_parse_umockdev(hwfx_read($host, $e['path'])));
     ksort($devs);   // parents before children
     hwfx_build_sys($devs, $root);
     hwfx_build_dev($devs, $root);
   }
   foreach ($m['files'] as $e) {
     if (!isset($e['mount']) || !$want((string)($e['layer'] ?? 'hardware'))) continue;
-    hwfx_write($root, ltrim((string)$e['mount'], '/'), (string)file_get_contents("$host/{$e['path']}"));
+    hwfx_write($root, ltrim((string)$e['mount'], '/'), hwfx_read($host, $e['path']));
   }
   return $m;
 }

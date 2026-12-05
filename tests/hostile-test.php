@@ -58,6 +58,19 @@ $h = $mk('planted', $ok); mkdir("$W/planted/outside"); mkdir("$W/planted/root");
 symlink("$W/planted/outside", "$W/planted/root/sys");
 $thrown = false; try { hwfx_load($h, "$W/planted/root"); } catch (Throwable $e) { $thrown = true; }
 $is('refused: a symlink already in the root is not written through', $thrown && count(scandir("$W/planted/outside")) === 2);
+// a host whose subdirectory is a symlink to elsewhere: the file read through it must be refused
+$h = $mk('symparent', $ok, [], []); mkdir("$W/symparent/outside"); file_put_contents("$W/symparent/outside/secret", "outside data\n");
+symlink("$W/symparent/outside", "$h/unraid");
+$m = json_decode(file_get_contents("$h/manifest.json"), true); $m['files'][] = ['path' => 'unraid/secret', 'kind' => 'unraid-state', 'layer' => 'unraid-state', 'mount' => '/var/x'];
+file_put_contents("$h/manifest.json", json_encode($m));
+$thrown = false; try { hwfx_load($h, "$W/symparent/root"); } catch (Throwable $e) { $thrown = true; }
+$is('refused: a host file reached through a symlinked parent directory', $thrown && !file_exists("$W/symparent/root/var/x"));
+$thrown = false; try { hwfx_files($h, 'unraid-state'); hwfx_text($h, 'unraid-state'); } catch (Throwable $e) { $thrown = true; }
+$is('refused: hwfx_text through a symlinked parent directory', $thrown);
+// manifest.json itself a symlink to a file outside the host
+$h = $mk('symmanifest', $ok); mkdir("$W/symmanifest/outside"); rename("$h/manifest.json", "$W/symmanifest/outside/manifest.json"); symlink("$W/symmanifest/outside/manifest.json", "$h/manifest.json");
+$thrown = false; try { hwfx_manifest($h); } catch (Throwable $e) { $thrown = true; }
+$is('refused: manifest.json that is a symlink to outside the host', $thrown);
 // control: the clean host loads
 $h = $mk('clean', $ok);
 $thrown = null; try { hwfx_load($h, "$W/clean/root"); } catch (Throwable $e) { $thrown = $e->getMessage(); }

@@ -20,7 +20,7 @@ $P = [
   'serial' => 'ZA1CCCCC', 'scsi_serial' => 'ZA1CCCCC0000C123ABCD', 'wwn' => '5000c500bbbbbbb2', 'sas' => '5000c500bbbbbbb1', 'attached_sas' => '500605b00e1d2c30',
   'nv_serial' => 'NV000', 'eui' => '0025385b71b23456', 'nguid' => '0123456789abcdef0025385b71b23456', 'nsuuid' => 'a1b2c3d4-0000-4000-8000-0000000000a1',
   'hostid' => '11112222-3333-4444-5555-666677778888', 'ptuuid' => 'aaaaaaaa-1111-4000-8000-000000000003', 'partuuid' => '9f0e1d2c-3b4a-4596-8877-665544332211',
-  'partname' => 'secret-partition-name', 'label' => 'mediadisk7', 'fsuuid' => 'aaaaaaaa-0000-4000-8000-000000000003', 'fatlabel' => 'FATLBL42',
+  'partname' => 'secret-partition-name', 'splabel' => "Media Vault \u{e4}12", 'embedded' => 'QX7RT2KP9M', 'label' => 'mediadisk7', 'fsuuid' => 'aaaaaaaa-0000-4000-8000-000000000003', 'fatlabel' => 'FATLBL42',
 ];
 // sysfs attributes
 $put("$scsi/wwid", "naa.{$P['wwn']}\n"); $put("$scsi/sas_address", "0x{$P['sas']}\n");
@@ -28,18 +28,27 @@ $put("$ns/nguid", substr($P['nguid'], 0, 8) . '-' . substr($P['nguid'], 8, 4) . 
 $put("$ns/eui", implode(' ', str_split($P['eui'], 2)) . "\n"); $put("$ns/uuid", "{$P['nsuuid']}\n"); $put("$ns/wwid", "eui.{$P['eui']}\n");
 $put("$ctl/subsysnqn", "nqn.2014.08.org.nvmexpress:15b75030{$P['nv_serial']}     WD_BLACK SN850X 2000GB\n");
 $put("$ctl/hostnqn", "nqn.2014-08.org.nvmexpress:uuid:{$P['hostid']}\n"); $put("$ctl/hostid", "{$P['hostid']}\n");
+// a label with a space and a non-ASCII letter on sdb1 in its encodings (udev \xNN, udev with "_", blkid backslash, lsblk JSON),
+// the same label inside a binary attribute (recorded as H: hex), and a serial embedded in a longer token
+$sdb = realpath("$R/sys/block/sdb"); [$bma, $bmi] = explode(':', trim(file_get_contents("$sdb/dev")));
+$enc = ''; foreach (str_split($P['splabel']) as $c) $enc .= preg_match('/[A-Za-z0-9]/', $c) ? $c : sprintf('\\x%02x', ord($c));
+$put("$R/run/udev/data/b$bma:" . ($bmi + 1), "E:ID_FS_LABEL=" . preg_replace('/\s/', '_', $P['splabel']) . "\nE:ID_FS_LABEL_ENC=$enc\n");
+$put(realpath("$sdb/device") . '/vendor', "ATA\0" . $P['splabel'] . "\0\n");
+$put("$scsi/rev", "rev-{$P['embedded']}-x\n");
 // udev database of sdc and sdc1
 $dev = trim(file_get_contents("$sdc/dev")); [$ma, $mi] = explode(':', $dev);
-$put("$R/run/udev/data/b$dev", "E:ID_SERIAL=SEAGATE_ST18000NM004J_{$P['serial']}\nE:ID_SERIAL_SHORT={$P['serial']}\nE:ID_SCSI_SERIAL={$P['scsi_serial']}\n"
+$put("$R/run/udev/data/b$dev", "E:ID_SERIAL=SEAGATE_ST18000NM004J_{$P['serial']}\nE:ID_SERIAL_SHORT={$P['serial']}\nE:ID_SCSI_SERIAL={$P['scsi_serial']}\nE:ID_SERIAL_SHORT2=Z{$P['embedded']}9\n"
   . "E:ID_WWN=0x{$P['wwn']}\nE:ID_WWN_WITH_EXTENSION=0x{$P['wwn']}\nE:ID_PATH=pci-0000:03:00.0-sas-0x{$P['sas']}-lun-0\nE:ID_PART_TABLE_UUID={$P['ptuuid']}\n");
 $put("$R/run/udev/data/b$ma:" . ($mi + 1), "E:ID_PART_ENTRY_NAME={$P['partname']}\nE:ID_PART_ENTRY_UUID={$P['partuuid']}\nE:ID_FS_UUID={$P['fsuuid']}\nE:ID_FS_LABEL={$P['label']}\n");
 // command output: lsblk (the host's, with id-link and partlabel), blkid, smartctl JSON for the SAS and the NVMe drive
 $F = "$W/from"; mkdir("$F/smartctl", 0755, true);
 $ls = hwfx_json($host, 'lsblk');
-foreach ($ls['blockdevices'] as &$b) if ($b['kname'] === 'sdc') { $b['id-link'] = "wwn-0x{$P['wwn']}"; $b['id'] = "35{$P['wwn']}"; $b['children'][0]['partlabel'] = $P['partname']; $b['children'][0]['partuuid'] = $P['partuuid']; $b['children'][0]['label'] = $P['label']; }
+foreach ($ls['blockdevices'] as &$b) if ($b['kname'] === 'sdb') $b['children'][0]['label'] = $P['splabel'];
+unset($b);
+foreach ($ls['blockdevices'] as &$b) if ($b['kname'] === 'sdc') { $b['serial'] = $P['embedded']; $b['id-link'] = "wwn-0x{$P['wwn']}"; $b['id'] = "35{$P['wwn']}"; $b['children'][0]['partlabel'] = $P['partname']; $b['children'][0]['partuuid'] = $P['partuuid']; $b['children'][0]['label'] = $P['label']; }
 unset($b);
 file_put_contents("$F/lsblk.json", json_encode($ls, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-file_put_contents("$F/blkid.export", hwfx_text($host, 'blkid') . "\nDEVNAME=/dev/sdc1\nUUID={$P['fsuuid']}\nTYPE=crypto_LUKS\nPART_ENTRY_UUID={$P['partuuid']}\nPART_ENTRY_NAME={$P['partname']}\nLABEL={$P['label']}\nLABEL_FATBOOT={$P['fatlabel']}\nPTUUID={$P['ptuuid']}\n");
+file_put_contents("$F/blkid.export", hwfx_text($host, 'blkid') . "\nDEVNAME=/dev/sdb1\nLABEL=" . addcslashes($P['splabel'], ' ') . "\n\nDEVNAME=/dev/sdc1\nUUID={$P['fsuuid']}\nTYPE=crypto_LUKS\nPART_ENTRY_UUID={$P['partuuid']}\nPART_ENTRY_NAME={$P['partname']}\nLABEL={$P['label']}\nLABEL_FATBOOT={$P['fatlabel']}\nPTUUID={$P['ptuuid']}\n");
 $out = ["smartctl 7.5 2025-04-30 r5714 [x86_64-linux-6.18.58-Unraid] (local build)", "Serial number:        {$P['serial']}", 'Logical Unit id:      0x' . $P['wwn'],
   'LU WWN Device Id: ' . $P['wwn'][0] . ' ' . substr($P['wwn'], 1, 6) . ' ' . substr($P['wwn'], 7), "SAS address = 0x{$P['sas']}", "attached SAS address = 0x{$P['attached_sas']}",
   'WWN: ' . implode(':', str_split($P['wwn'], 2))];
@@ -52,12 +61,18 @@ file_put_contents("$F/smartctl/nvme0n1.json", json_encode(['json_format_version'
 
 $cap = function ($dir, $extra = '', $env = '') use ($W, $R, $F) { exec("$env php " . escapeshellarg(__DIR__ . '/../tools/capture.php') . " $W/$dir --root $R --from $F $extra 2>&1", $o, $rc); return [$rc, implode("\n", $o)]; };
 $left = function ($dir) use ($W, $P) {
-  $all = ''; foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$W/$dir", FilesystemIterator::SKIP_DOTS)) as $f) $all .= file_get_contents($f) . "\n";
+  $all = ''; foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$W/$dir", FilesystemIterator::SKIP_DOTS)) as $f) {
+    $t = file_get_contents($f); $all .= $t . "\n";
+    $j = json_decode($t, true); if (is_array($j)) array_walk_recursive($j, function ($v) use (&$all) { if (is_string($v)) $all .= "$v\n"; });
+    $all .= preg_replace_callback('/\\\\x([0-9a-f]{2})/i', function ($m) { return chr(hexdec($m[1])); }, $t) . "\n";
+    $all .= stripslashes($t) . "\n";
+    if (preg_match_all('/^H: [^=]+=([0-9a-f]+)$/m', $t, $hm)) foreach ($hm[1] as $x) $all .= hex2bin($x) . "\n";
+  }
   // separators and case removed, and smartctl's decimal forms of the JSON objects added back as hex
-  $norm = strtolower(preg_replace('/[\s:.\-]/', '', $all));
+  $norm = mb_strtolower(preg_replace('/[\s:.\-_\\\\]/u', '', $all));
   preg_match_all('/"(?:naa|oui|id|ext_id)":\s*(\d+)/', $all, $m); foreach ($m[1] as $d) $norm .= '|' . dechex((int)$d);
   $hits = [];
-  foreach ($P as $k => $v) { $n = strtolower(preg_replace('/[\s:.\-]/', '', $v)); if (strpos($norm, $n) !== false) $hits[] = $k; }
+  foreach ($P as $k => $v) { $n = mb_strtolower(preg_replace('/[\s:.\-_\\\\]/u', '', $v)); if (strpos($norm, $n) !== false) $hits[] = $k; }
   // the naa/oui/id object: the three numbers of one object must not rebuild the wwn
   if (preg_match_all('/"naa":\s*(\d+),\s*"oui":\s*(\d+),\s*"id":\s*(\d+)/', $all, $mm, PREG_SET_ORDER)) foreach ($mm as $x) if (dechex((int)$x[1]) . sprintf('%06x', $x[2]) . sprintf('%09x', $x[3]) === $P['wwn']) $hits[] = 'wwn-object';
   return array_values(array_unique($hits));
@@ -71,7 +86,7 @@ $k = $left('keep');
 $is('control: --keep-ids leaves them (' . count($k) . ' of ' . count($P) . ' found, missing: ' . implode(',', array_diff(array_keys($P), $k)) . '), so the search can fail', $rc === 0 && array_values(array_diff(array_keys($P), $k)) === ['nsuuid', 'hostid']);   // those two live only in attributes that are never recorded
 $um = (string)@file_get_contents("$W/anon/sysfs.umockdev");
 $is('identifying attributes are not recorded at all (hostid, hostnqn, subsysnqn, nguid, eui, uuid, wwid, sas_address)', $um !== '' && !preg_match('/^A: (hostid|hostnqn|subsysnqn|nguid|eui|uuid|wwid|sas_address)=/m', $um));
-foreach (['serial', 'wwn', 'uuid', 'label'] as $kind) {
+foreach (['serial', 'wwn', 'uuid', 'label', 'encodings', 'token-only'] as $kind) {
   [$rc, $msg] = $cap("skip-$kind", '', "HWFX_CAPTURE_SKIP_REDACT=$kind");
   $is("control: with the $kind redaction off the capture refuses (exit 3) and writes nothing", $rc === 3 && !file_exists("$W/skip-$kind"));
 }
