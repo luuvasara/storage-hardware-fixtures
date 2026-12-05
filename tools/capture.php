@@ -114,9 +114,9 @@ foreach (array_keys($devs) as $p) if (($devs[$p]['E']['DEVTYPE'] ?? '') === 'scs
 foreach ([realpath("$S/class/dmi/id")] as $x) if ($x) $record($x);
 
 ksort($devs);
-$um = "# umockdev text format (https://github.com/martinpitt/umockdev), written by tools/capture.php\n";
+$um = '';   // no comment line: umockdev's parser wants "P:" first; the manifest says what wrote the file
 foreach ($devs as $p => $d) {
-  $um .= "\nP: $p\n";
+  $um .= ($um === '' ? '' : "\n") . "P: $p\n";
   if ($d['N'] !== null) $um .= "N: {$d['N']}\n";
   foreach ($d['S'] as $s) $um .= "S: $s\n";
   foreach ($d['E'] as $k => $v) $um .= "E: $k=$v\n";

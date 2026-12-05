@@ -145,11 +145,13 @@ class HostGen {
   function file(string $path, string $content, array $entry): void { $this->files[$path] = [$content, ['path' => $path] + $entry]; }
 
   function umockdev(): string {
-    $out = "# umockdev text format (https://github.com/martinpitt/umockdev); example data, written by tools/hostgen.php\n";
+    // no comment line: umockdev's own parser wants "P:" as the first line ("device descriptions must start with a
+    // P: /devices/path/... line"); where the file came from is in the manifest
+    $out = '';
     $p = array_keys($this->devs); sort($p);
     foreach ($p as $path) {
       $d = $this->devs[$path];
-      $out .= "\nP: $path\n";
+      $out .= ($out === '' ? '' : "\n") . "P: $path\n";
       if ($d['N'] !== null) $out .= "N: {$d['N']}\n";
       foreach ($d['S'] as $s) $out .= "S: $s\n";
       foreach ($d['E'] as $k => $v) $out .= "E: $k=$v\n";

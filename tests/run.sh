@@ -6,7 +6,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 fail=0; ok() { echo "ok   $*"; }; bad() { echo "FAIL $*"; fail=1; }
 for f in lib/*.php tools/*.php tools/examples/*.php tests/*.php; do php -l "$f" >/dev/null || bad "php -l $f"; done; ok "php -l"
-bash -n tools/vendor.sh && bash -n tools/vendor-check.sh && bash -n tests/run.sh && ok "bash -n"
+bash -n tools/vendor.sh && bash -n tools/vendor-check.sh && bash -n tests/run.sh && bash -n tests/umockdev-test.sh && ok "bash -n"
 for m in hosts/*/manifest.json; do
   php -r 'require "lib/hwfx.php"; $m = hwfx_manifest(dirname($argv[1])); exit(($m["id"] ?? "") === basename(dirname($argv[1])) && in_array($m["source"] ?? "", ["example", "captured"], true) ? 0 : 1);' "$m" \
     && ok "manifest $(basename "$(dirname "$m")")" || bad "manifest $m"
@@ -18,6 +18,7 @@ php tests/roundtrip.php || fail=1
 HWFX_RT_NEGATIVE=1 php tests/roundtrip.php >/dev/null && bad "round trip control: a changed tree passed" || ok "round trip control: a changed tree fails"
 php tests/hostile-test.php || fail=1
 php tests/udev-test.php || fail=1
+bash tests/umockdev-test.sh || fail=1
 php tests/capture-test.php || fail=1
 php tests/anonymise-test.php || fail=1
 # vendoring: a copy equals the commit (hash list and upstream), a changed file and an added file are found

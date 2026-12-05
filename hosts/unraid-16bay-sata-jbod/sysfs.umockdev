@@ -1,5 +1,3 @@
-# umockdev text format (https://github.com/martinpitt/umockdev); example data, written by tools/hostgen.php
-
 P: /devices/pci0000:00/0000:00:01.0
 E: SUBSYSTEM=pci
 E: DRIVER=pcieport
