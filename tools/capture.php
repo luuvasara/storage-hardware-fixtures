@@ -286,10 +286,14 @@ $normText = function (string $v): string { $r = preg_replace('/[\s:.\-_\\\\]/', 
 $models = [];
 foreach ($devs as $d) foreach (['product_name', 'product_version', 'product_family', 'board_name', 'sys_vendor', 'model'] as $a) if (isset($d['A'][$a])) $models[] = $normText($d['A'][$a]);
 $alnum = function (string $v): string { return strtolower((string)preg_replace('/[^A-Za-z0-9]/', '', $v)); };
-$isException = function (string $v) use ($normText, $alnum, $models): bool {
-  if (strlen($alnum($v)) < 6) return true;
+/* length in characters after removing only ASCII punctuation, blanks and underscores, so "\u{c4}\u{e4}kk\u{f6}nen" counts 8, not 5 */
+$charLen = function (string $v): int {
+  $x = (string)preg_replace('/[\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f]/', '', $v);
+  return function_exists('mb_strlen') ? mb_strlen($x, 'UTF-8') : (int)preg_match_all('/[\x00-\x7f\xc0-\xff]/', $x);
+};
+$isException = function (string $v) use ($normText, $charLen, $models): bool {
   $n = $normText($v);
-  if (strlen($n) < 6 || in_array(strtolower($v), CAP_GENERIC, true)) return true;
+  if ($charLen($v) < 6 || in_array(strtolower($v), CAP_GENERIC, true)) return true;
   foreach ($models as $m) if ($m !== '' && strpos($m, $n) !== false) return true;
   return false;
 };
@@ -355,7 +359,8 @@ if ($o['anon']) foreach ($files as $f => [$t, $e]) {
   foreach ($secrets as $s) {
     if ($s['shape'] === 'hex') $hit = strpos($norm, $s['h']) !== false;
     elseif (isset($exceptions[$s['v']]) && $isException($s['v'])) $hit = (bool)preg_match('/(?<![A-Za-z0-9])' . preg_quote($s['v'], '/') . '(?![A-Za-z0-9])/i', $corpus);
-    else $hit = strpos($norm, $normText($s['v'])) !== false || ($an = $alnum($s['v'])) !== '' && strpos($alnumCorpus, $an) !== false;
+    // the ASCII-letters-and-digits backstop only where that leaves enough to search for; never instead of the main check
+    else $hit = strpos($norm, $normText($s['v'])) !== false || strlen($an = $alnum($s['v'])) >= 6 && strpos($alnumCorpus, $an) !== false;
     if ($hit) $left[] = "$f: a {$s['kind']} identifier";
   }
   if (preg_match($macRe, str_replace('02:00:00:00:00:00', '', $t))) $left[] = "$f: a MAC address";
