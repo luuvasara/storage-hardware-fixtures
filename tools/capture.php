@@ -321,7 +321,9 @@ $hexMap = []; $textMap = []; $standIn = []; $exceptions = [];
 $textForms = function (string $v): array {
   $udevAll = ''; $udevWs = '';
   foreach (str_split($v) as $c) { $udevAll .= preg_match('/[A-Za-z0-9]/', $c) ? $c : sprintf('\\x%02x', ord($c)); $udevWs .= preg_match('#[\s/\\\\]#', $c) ? sprintf('\\x%02x', ord($c)) : $c; }
-  return [$v, $udevAll, $udevWs, preg_replace('/\s/', '_', $v), addcslashes($v, " \\\"'$`"), substr(json_encode($v), 1, -1), substr(json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1), bin2hex($v)];
+  // json_encode refuses a value that is not UTF-8: that form is "" (PHP 7 substr() of false is false, PHP 8 gives "")
+  $js = function (int $flags) use ($v): string { $e = json_encode($v, $flags); return $e === false ? '' : substr($e, 1, -1); };
+  return [$v, $udevAll, $udevWs, preg_replace('/\s/', '_', $v), addcslashes($v, " \\\"'$`"), $js(0), $js(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), bin2hex($v)];
 };
 /* short or generic values are replaced and checked only where they stand as a whole token (a substring rule would hit
  * ordinary words); they are listed in the manifest */

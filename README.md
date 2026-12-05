@@ -98,7 +98,7 @@ Then read the result before you share it. Model names, sizes, the PCI tree and t
 
 ## Tests
 
-`tests/run.sh` runs everything: lint, the manifests against both loaders and the schema, the example hosts against their generators, both loaders against each other and against hostile hosts, a load-and-capture round trip with each capture, the anonymisation with each capture, and both captures against each other byte for byte. The round trip, the vendoring check, the schema, the loader comparison and the anonymisation tests each include a control run that must fail. `tests/python-oldest.sh` repeats the Python side under older Python releases in Docker.
+`tests/run.sh` runs everything: lint, the manifests against both loaders and the schema, the example hosts against their generators, both loaders against each other and against hostile hosts, a load-and-capture round trip with each capture, the anonymisation with each capture, and both captures against each other byte for byte. The round trip, the vendoring check, the schema, the loader comparison and the anonymisation tests each include a control run that must fail. `tests/oldest-runtimes.sh` repeats the loaders and captures under the oldest Python and PHP releases they support, in Docker.
 
 ## Licence
 
