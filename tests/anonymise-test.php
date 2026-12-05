@@ -22,6 +22,7 @@ $P = [
   'hostid' => '11112222-3333-4444-5555-666677778888', 'ptuuid' => 'aaaaaaaa-1111-4000-8000-000000000003', 'partuuid' => '9f0e1d2c-3b4a-4596-8877-665544332211',
   'partname' => 'secret-partition-name', 'splabel' => "Media Vault \u{e4}12", 'embedded' => 'QX7RT2KP9M',
   'splabel_plain' => 'Media_Vault_12', 'pname' => "Data Store \u{f6}x", 'pname_plain' => 'Data_Store_x', /* udev's plain forms drop what they cannot keep */ 'nalabel' => "\u{c4}\u{e4}kk\u{f6}nen", 'label' => 'mediadisk7', 'fsuuid' => 'aaaaaaaa-0000-4000-8000-000000000003', 'fatlabel' => 'FATLBL42',
+  'vpd_serial' => 'VPD8SER77Q',   // a SATA serial known only from vpd_pg80 (no sysfs serial, no udev entry, not in lsblk)
 ];
 // sysfs attributes
 $put("$scsi/wwid", "naa.{$P['wwn']}\n"); $put("$scsi/sas_address", "0x{$P['sas']}\n");
@@ -37,6 +38,9 @@ $penc = ''; foreach (str_split($P['pname']) as $c) $penc .= preg_match('/[A-Za-z
 $put("$R/run/udev/data/b$bma:" . ($bmi + 1), "E:ID_FS_LABEL={$P['splabel_plain']}\nE:ID_FS_LABEL_ENC=$enc\nE:ID_PART_ENTRY_NAME={$P['pname_plain']}\nE:ID_PART_ENTRY_NAME_ENC=$penc\n");
 $put(realpath("$sdb/device") . '/vendor', "ATA\0" . $P['splabel'] . "\0\n");
 $put("$scsi/rev", "rev-{$P['embedded']}-x\n");
+// sde (SATA): its serial only in VPD page 0x80 (binary, never recorded) and inside a recorded attribute
+$sde = realpath("$R/sys/block/sde/device");
+$put("$sde/vpd_pg80", "\x00\x80\x00\x14" . str_pad($P['vpd_serial'], 20, ' ', STR_PAD_LEFT)); $put("$sde/rev", "R{$P['vpd_serial']}\n");
 // a non-ASCII label (only 5 ASCII letters in it) on sdf1, and the same label inside a longer token of a recorded attribute
 $put(realpath("$R/sys/block/sdf/device") . '/rev', "V{$P['nalabel']}7\n");
 // udev database of sdc and sdc1

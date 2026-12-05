@@ -32,6 +32,8 @@ $h->dev("$hba/host7/port-7:2/end_device-7:2/target7:0:2", 'scsi', [], [], ['DEVT
 $h->dev($sd, 'scsi', ['vendor' => 'SEAGATE', 'model' => 'ST18000NM004J', 'rev' => 'E004', 'type' => 0, 'state' => 'running'], ['driver' => HostGen::rel($sd, '/bus/scsi/drivers/sd')], ['DEVTYPE' => 'scsi_device', 'DRIVER' => 'sd']);
 $h->disk($sd, ['kname' => 'sdc', 'model' => 'ST18000NM004J', 'lsblk_model' => 'ST18000NM004J', 'vendor' => 'SEAGATE ', 'serial' => 'ZA1CCCCC', 'wwn' => '0x5000c500bbbbbbb2',
   'tran' => 'sas', 'hctl' => '7:0:2:0', 'sectors' => idema_lba(18000), 'rota' => true, 'links' => ['by-id/scsi-35000c500bbbbbbb2'], 'part_links' => [],
+  'vpd80' => true, 'udev' => ['ID_TYPE' => 'disk', 'ID_BUS' => 'scsi', 'ID_VENDOR' => 'SEAGATE', 'ID_MODEL' => 'ST18000NM004J', 'ID_SERIAL' => '35000c500bbbbbbb2',
+    'ID_SERIAL_SHORT' => '5000c500bbbbbbb2', 'ID_SCSI_SERIAL' => 'ZA1CCCCC', 'ID_WWN' => '0x5000c500bbbbbbb2'],
   'ptable' => ['PTUUID' => 'aaaaaaaa-1111-4000-8000-000000000003', 'PTTYPE' => 'gpt'],
   'parts' => [[64, idema_lba(18000) - 98 - ((idema_lba(18000) - 98) % 8), ['UUID' => 'aaaaaaaa-0000-4000-8000-000000000003', 'TYPE' => 'crypto_LUKS', 'USAGE' => 'crypto', 'VERSION' => '2'],
     ['dm-0' => '/devices/virtual/block/dm-0']]]]);

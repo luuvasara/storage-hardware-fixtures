@@ -31,6 +31,13 @@ class HostGen {
     return $path;
   }
 
+  /* SCSI VPD page 0x80 (Unit Serial Number, SPC-4 7.8.16): peripheral byte, page code 0x80, 2-byte length, the serial;
+   * for an ATA drive libata gives the 20-character ATA serial field, padded with blanks in front as drives fill it */
+  static function vpd80(string $serial): string {
+    $sn = str_pad($serial, 20, ' ', STR_PAD_LEFT);
+    return "\x00\x80" . pack('n', strlen($sn)) . $sn;
+  }
+
   static function rel(string $fromDir, string $to): string {
     $a = explode('/', trim($fromDir, '/')); $b = explode('/', trim($to, '/'));
     while ($a && $b && $a[0] === $b[0]) { array_shift($a); array_shift($b); }
@@ -62,7 +69,9 @@ class HostGen {
 
   /* a whole disk under $parent (its SCSI device or NVMe controller). $disk: kname, sectors, rota, model, serial, wwn, tran,
    * hctl, vendor, rev, links (by-id/by-path names, without /dev/disk/), parts: [[start, size, blkid], ...] with blkid
-   * the partition's blkid -p fields; ptable: blkid fields of the whole disk (PTTYPE, PTUUID) */
+   * the partition's blkid -p fields; ptable: blkid fields of the whole disk (PTTYPE, PTUUID); udev: ID_ properties of the
+   * disk (udev's database); vpd80: true = the SCSI device gets vpd_pg80 with the serial (SATA and SAS drives have no sysfs
+   * "serial" attribute, the kernel shows the serial in VPD page 0x80) */
   function disk(string $parent, array $x): string {
     $k = $x['kname']; $path = "$parent/block/$k";
     $maj = $x['major'] ?? 8; $min = $this->minor[$maj] = ($this->minor[$maj] ?? -16) + ($maj === 8 ? 16 : 1);
@@ -71,7 +80,8 @@ class HostGen {
     $this->dev($path, 'block', ['size' => $x['sectors'], 'ro' => 0, 'removable' => $x['removable'] ?? 0, 'dev' => "$maj:$min",
       'queue/rotational' => (int)$x['rota'], 'queue/logical_block_size' => 512, 'queue/physical_block_size' => $phys],
       ($x['device_link'] ?? true) ? ['device' => self::rel($path, $parent)] : [],
-      ['DEVTYPE' => 'disk', 'MAJOR' => $maj, 'MINOR' => $min]);
+      ['DEVTYPE' => 'disk', 'MAJOR' => $maj, 'MINOR' => $min] + ($x['udev'] ?? []));
+    if (!empty($x['vpd80']) && isset($x['serial'])) $this->devs[$parent]['A']['vpd_pg80'] = self::vpd80($x['serial']);
     $this->node($path, $k, array_map(function ($l) { return "disk/$l"; }, $x['links'] ?? []));
     foreach ($x['holders'] ?? [] as $h => $t) $this->devs[$path]['L']["holders/$h"] = self::rel("$path/holders", $t);
     $rec = ['name' => $k, 'kname' => $k, 'path' => "/dev/$k", 'maj:min' => "$maj:$min", 'maj' => (string)$maj, 'min' => (string)$min,
@@ -122,6 +132,12 @@ class HostGen {
       ['driver' => self::rel($sd, '/bus/scsi/drivers/sd')], ['DEVTYPE' => 'scsi_device', 'DRIVER' => 'sd']);
     $this->dev("$ap/link$ata/dev$ata.0/ata_device/dev$ata.0", 'ata_device', ['class' => 'ata'], ['device' => '../../../dev' . $ata . '.0']);
     $disk += ['tran' => 'sata', 'hctl' => "$host:0:0:0", 'vendor' => 'ATA     ', 'lsblk_model' => $disk['model'], 'subsystems' => 'block:scsi:pci'];
+    if (isset($disk['serial'])) {   // udev's ata_id: model with blanks as "_", then "_" and the serial
+      $m = str_replace(' ', '_', $disk['lsblk_model']);
+      $disk['udev'] = ($disk['udev'] ?? []) + ['ID_ATA' => 1, 'ID_TYPE' => 'disk', 'ID_BUS' => 'ata', 'ID_MODEL' => $m, 'ID_REVISION' => $disk['rev'] ?? '0001',
+        'ID_SERIAL' => "{$m}_{$disk['serial']}", 'ID_SERIAL_SHORT' => $disk['serial']];
+      $disk += ['vpd80' => true];
+    }
     $disk['model'] = substr($disk['model'], 0, 16);
     return $this->disk($sd, $disk);
   }
@@ -138,7 +154,8 @@ class HostGen {
       foreach ($d['S'] as $s) $out .= "S: $s\n";
       foreach ($d['E'] as $k => $v) $out .= "E: $k=$v\n";
       $a = $d['A']; ksort($a);
-      foreach ($a as $k => $v) $out .= "A: $k=" . addcslashes($v . "\n", "\\\n") . "\n";
+      // binary (a NUL byte or not UTF-8, such as vpd_pg80) as H: hex, byte for byte; text as A: with sysfs's final newline
+      foreach ($a as $k => $v) $out .= strpos($v, "\0") !== false || !preg_match('//u', $v) ? "H: $k=" . bin2hex($v) . "\n" : "A: $k=" . addcslashes($v . "\n", "\\\n") . "\n";
       $l = $d['L']; ksort($l);
       foreach ($l as $k => $v) $out .= "L: $k=$v\n";
     }

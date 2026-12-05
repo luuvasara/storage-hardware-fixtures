@@ -17,6 +17,7 @@ diff -r hosts "$W" >/dev/null && ok "example hosts are what their generators wri
 php tests/roundtrip.php || fail=1
 HWFX_RT_NEGATIVE=1 php tests/roundtrip.php >/dev/null && bad "round trip control: a changed tree passed" || ok "round trip control: a changed tree fails"
 php tests/hostile-test.php || fail=1
+php tests/udev-test.php || fail=1
 php tests/capture-test.php || fail=1
 php tests/anonymise-test.php || fail=1
 # vendoring: a copy equals the commit (hash list and upstream), a changed file and an added file are found

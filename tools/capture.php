@@ -191,12 +191,18 @@ $addAllHex = function (string $s, string $kind) use ($add) {   // every UUID and
 };
 // sysfs: recorded and unrecorded identifying attributes of every recorded device
 const CAP_ID_ATTRS = ['serial' => 'serial', 'wwid' => 'wwn', 'wwn' => 'wwn', 'sas_address' => 'wwn', 'port_name' => 'wwn', 'node_name' => 'wwn',
-  'nguid' => 'wwn', 'eui' => 'wwn', 'uuid' => 'uuid', 'hostid' => 'nvme', 'hostnqn' => 'nvme', 'subsysnqn' => 'nvme', 'dm/uuid' => 'uuid'];
+  'nguid' => 'wwn', 'eui' => 'wwn', 'uuid' => 'uuid', 'hostid' => 'nvme', 'hostnqn' => 'nvme', 'subsysnqn' => 'nvme', 'dm/uuid' => 'uuid',
+  'vpd_pg80' => 'serial'];   // SATA and SAS drives have no "serial" attribute: the kernel gives the serial in VPD page 0x80
 foreach ($devs as $p => $d) foreach (CAP_ID_ATTRS as $a => $kind) {
   $v = $d['A'][$a] ?? @file_get_contents("$S$p/$a", false, null, 0, 4096);
   if ($v === false || trim($v) === '') continue;
   $v = trim($v);
   if ($a === 'serial') { $add($v, 'serial', true); continue; }
+  if ($a === 'vpd_pg80') {   // binary: page code 0x80, 2-byte length, the serial (blanks and NULs around it)
+    $raw = $d['A'][$a] ?? @file_get_contents("$S$p/$a", false, null, 0, 4096);
+    if (strlen($raw) > 4 && ord($raw[1]) === 0x80) $add(trim(substr($raw, 4, unpack('n', substr($raw, 2, 2))[1]), " \0"), 'serial', true);
+    continue;
+  }
   if ($a === 'wwid' && stripos($v, 't10.') === 0) { $addAllHex($v, $kind); continue; }   // t10 ids carry model + serial; the serial comes from "serial"
   if (in_array($a, ['hostnqn', 'subsysnqn', 'dm/uuid'], true)) { $addAllHex($v, $kind); continue; }
   if ($a === 'eui' || $a === 'nguid') { $add(str_replace(' ', '', $v), $kind); continue; }
