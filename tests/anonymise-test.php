@@ -69,10 +69,10 @@ $left = function ($dir) use ($W, $P) {
     if (preg_match_all('/^H: [^=]+=([0-9a-f]+)$/m', $t, $hm)) foreach ($hm[1] as $x) $all .= hex2bin($x) . "\n";
   }
   // separators and case removed, and smartctl's decimal forms of the JSON objects added back as hex
-  $norm = mb_strtolower(preg_replace('/[\s:.\-_\\\\]/u', '', $all));
+  $norm = strtolower((string)preg_replace('/[\s:.\-_\\\\]/', '', $all));
   preg_match_all('/"(?:naa|oui|id|ext_id)":\s*(\d+)/', $all, $m); foreach ($m[1] as $d) $norm .= '|' . dechex((int)$d);
   $hits = [];
-  foreach ($P as $k => $v) { $n = mb_strtolower(preg_replace('/[\s:.\-_\\\\]/u', '', $v)); if (strpos($norm, $n) !== false) $hits[] = $k; }
+  foreach ($P as $k => $v) { $n = strtolower((string)preg_replace('/[\s:.\-_\\\\]/', '', $v)); if (strpos($norm, $n) !== false) $hits[] = $k; }
   // the naa/oui/id object: the three numbers of one object must not rebuild the wwn
   if (preg_match_all('/"naa":\s*(\d+),\s*"oui":\s*(\d+),\s*"id":\s*(\d+)/', $all, $mm, PREG_SET_ORDER)) foreach ($mm as $x) if (dechex((int)$x[1]) . sprintf('%06x', $x[2]) . sprintf('%09x', $x[3]) === $P['wwn']) $hits[] = 'wwn-object';
   return array_values(array_unique($hits));

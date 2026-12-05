@@ -278,7 +278,8 @@ $textForms = function (string $v): array {
 /* short or generic values are replaced and checked only where they stand as a whole token (a substring rule would hit
  * ordinary words); they are listed in the manifest */
 const CAP_GENERIC = ['cache', 'tank', 'data', 'disk', 'pool', 'boot', 'backup', 'media', 'flash', 'array', 'parity', 'nvme', 'ssd', 'hdd', 'unraid', 'storage', 'system'];
-$normText = function (string $v): string { return mb_strtolower(preg_replace('/[\s:.\-_\\\\]/u', '', $v)); };
+// byte-wise (no /u: binary H: content is not UTF-8, and a /u pattern would return null on it and so pass everything)
+$normText = function (string $v): string { $r = preg_replace('/[\s:.\-_\\\\]/', '', $v); if ($r === null) { fwrite(STDERR, "verification failed to normalise content\n"); exit(3); } return strtolower($r); };
 /* hardware model names (DMI, drive models): a host name like "thinkpad-x270" is the model's name, not an identifier of the
  * machine, so it too is handled as a whole token */
 $models = [];
