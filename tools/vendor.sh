@@ -6,7 +6,7 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 [ $# -ge 2 ] || { echo "usage: $0 DEST HOST..." >&2; exit 2; }
-DEST=$1; shift
+DEST=$(mkdir -p "$1" && cd "$1" && pwd); shift
 paths=(lib LICENSE README.md)
 for h in "$@"; do
   [ -f "$REPO/hosts/$h/manifest.json" ] || { echo "no host $h" >&2; exit 1; }
