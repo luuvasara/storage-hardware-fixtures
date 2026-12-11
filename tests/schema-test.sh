@@ -61,4 +61,20 @@ EOF
 # control: the unchanged base passes the same pipeline
 python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); json.dump(m, open(sys.argv[2], "w"))' "$base" "$W/base.json"
 python3 tools/validate-manifest.py "$W/base.json" >/dev/null && echo "ok   control: the unchanged base passes" || { echo "FAIL control: the unchanged base is refused"; fail=1; }
+# the validator stops (exit 2) at a schema keyword it does not support wherever it stands, also in a property the manifest does not have
+# (a minLength added to an optional field must not make every manifest without that field pass unchecked)
+python3 - "$W" <<'PY'
+import json, sys
+s = json.load(open('schema/manifest.schema.json'))
+for name, edit in (('unused-property', lambda s: s['properties'].__setitem__('notes', {'type': 'string', 'minLength': 5})),
+                   ('unused-def', lambda s: s['$defs'].__setitem__('spare', {'type': 'string', 'maxLength': 3})),
+                   ('anyOf-branch', lambda s: s['properties']['tools']['anyOf'].append({'type': 'string', 'format': 'uri'})),
+                   ('used-property', lambda s: s['properties']['description'].__setitem__('minLength', 5))):
+    t = json.loads(json.dumps(s)); edit(t); json.dump(t, open('%s/schema-%s.json' % (sys.argv[1], name), 'w'))
+PY
+for n in unused-property unused-def anyOf-branch used-property; do
+  python3 tools/validate-manifest.py --schema "$W/schema-$n.json" "$base" >/dev/null 2>"$W/schema-$n.err"; rc=$?
+  [ $rc = 2 ] && echo "ok   an unsupported keyword ($n) stops the validator (exit 2)" || { echo "FAIL an unsupported keyword ($n): exit $rc, want 2"; fail=1; }
+done
+python3 tools/validate-manifest.py --schema schema/manifest.schema.json "$base" >/dev/null && echo "ok   control: the shipped schema uses only supported keywords" || { echo "FAIL control: the shipped schema is refused"; fail=1; }
 exit $fail

@@ -32,6 +32,25 @@ def _eq(a, b):
     return a == b if not (isinstance(a, (list, dict)) or isinstance(b, (list, dict))) else json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 
 
+def check_keywords(s, path=''):
+    """Stop (SchemaError) at a keyword this validator does not know in ANY schema node, also in one that no manifest reaches"""
+    if isinstance(s, list):
+        for i, x in enumerate(s):
+            check_keywords(x, '%s/%d' % (path, i))
+        return
+    if not isinstance(s, dict):
+        return
+    unknown = set(s) - KNOWN
+    if unknown:
+        raise SchemaError('unsupported keyword(s) %s at %s' % (sorted(unknown), path or '/'))
+    for k, x in s.items():
+        if k in ('properties', '$defs') and isinstance(x, dict):
+            for name, sub in x.items():
+                check_keywords(sub, '%s/%s/%s' % (path, k, name))
+        elif k in ('items', 'additionalProperties', 'not', 'if', 'then', 'else', 'anyOf'):
+            check_keywords(x, '%s/%s' % (path, k))
+
+
 def validate(v, s, root, path='') -> list:
     if s is True:
         return []
@@ -106,6 +125,11 @@ def main(argv) -> int:
         return 2
     with open(schema, 'rb') as fh:
         s = json.loads(fh.read().decode('utf-8'))
+    try:
+        check_keywords(s)
+    except SchemaError as e:
+        sys.stderr.write('validate-manifest.py: %s\n' % e)
+        return 2
     rc = 0
     for f in argv:
         try:
