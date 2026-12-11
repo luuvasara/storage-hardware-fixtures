@@ -29,6 +29,7 @@ for C in php py; do
 done
 bash tests/capture-same-test.sh || fail=1
 bash tests/schema-test.sh || fail=1
+bash tests/vendor-guard-test.sh || fail=1
 # vendoring: a copy equals the commit (hash list and upstream), a changed file and an added file are found
 if git diff --quiet HEAD && [ -z "$(git status --porcelain -- lib hosts schema LICENSE README.md)" ]; then
   V=tests/.work/vendor; rm -rf "$V"

@@ -71,7 +71,7 @@ Both build `sys/` and `dev/` under the root (with the `/sys/block`, `/sys/class`
 
 `tools/validate-manifest.py hosts/*/manifest.json` checks manifests against the schema.
 
-To carry a copy in another repository, `tools/vendor.sh DEST HOST...` copies the loaders and the named hosts from the last commit, with `HWFX-VERSION` and a `HWFX-SHA256SUMS` hash list; `tools/vendor-check.sh DEST` in the consumer's tests reports a changed or added file.
+To carry a copy in another repository, `tools/vendor.sh DEST HOST...` copies the loaders and the named hosts from the last commit into a new or empty directory, or over an earlier copy (it replaces that one; it refuses any other directory), with `HWFX-VERSION` and a `HWFX-SHA256SUMS` hash list; `tools/vendor-check.sh DEST` in the consumer's tests reports a changed or added file.
 
 ## Add a host
 
