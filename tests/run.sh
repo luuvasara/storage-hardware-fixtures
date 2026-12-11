@@ -14,9 +14,8 @@ for m in hosts/*/manifest.json; do
     && python3 lib/hwfx.py manifest "$(dirname "$m")" >/dev/null \
     && ok "manifest $(basename "$(dirname "$m")") (both loaders)" || bad "manifest $m"
 done
-W=tests/.work/regen; rm -rf "$W"; mkdir -p "$W"
-for g in tools/examples/*.php; do php "$g" "$W" >/dev/null || bad "generator $g"; done
-diff -r hosts "$W" >/dev/null && ok "example hosts are what their generators write" || bad "hosts differ from their generators: $(diff -rq hosts "$W" | head -3)"
+out=$(bash tests/hosts-regen.sh hosts) && ok "example hosts are what their generators write" || bad "hosts differ from their generators: $out"
+bash tests/hosts-regen-test.sh || fail=1
 bash tests/loaders-test.sh || fail=1
 for L in php py; do HWFX_LOADER=$L php tests/hostile-test.php || fail=1; done
 php tests/udev-test.php || fail=1
@@ -30,6 +29,8 @@ done
 bash tests/capture-same-test.sh || fail=1
 bash tests/schema-test.sh || fail=1
 bash tests/vendor-guard-test.sh || fail=1
+for C in php py; do HWFX_CAPTURE=$C php tests/capture-edge-test.php || fail=1; done
+php tests/hostgen-test.php || fail=1
 # vendoring: a copy equals the commit (hash list and upstream), a changed file and an added file are found
 if git diff --quiet HEAD && [ -z "$(git status --porcelain -- lib hosts schema LICENSE README.md)" ]; then
   V=tests/.work/vendor; rm -rf "$V"
