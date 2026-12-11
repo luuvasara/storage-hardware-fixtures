@@ -105,6 +105,7 @@ $fake('smartctl', "[ \"\$1\" = --version ] && { echo 'smartctl 7.4 (fake)'; exit
 foreach ([0 => true, 4 => true, 8 => true, 16 => true, 64 => true, 128 => true, 192 => true, 1 => false, 2 => false] as $code => $kept) {
   [$rc, $out] = $cap("f5-$code", "--root $R5 --smart", ['FAKE_RC' => (string)$code]);
   $has = is_file("$W/f5-$code/smartctl/sda.json");
+  if ($code === 4) $is('F5 smartctl exit status 4 (bit 2): kept, and the manifest says the report may be incomplete', strpos($text("$W/f5-4"), 'bit 2') !== false, substr($out, 0, 120));
   $is("F5 smartctl exit status $code: report " . ($kept ? 'kept' : 'skipped with a warning'), $rc === 0 && $has === $kept && ($kept || strpos($out, 'smartctl /dev/sda') !== false) && strpos($text("$W/f5-$code"), $SER) === false, "rc=$rc has=" . var_export($has, true) . ' ' . substr($out, 0, 120));
 }
 
@@ -112,6 +113,9 @@ foreach ([0 => true, 4 => true, 8 => true, 16 => true, 64 => true, 128 => true, 
 $fake('blkid', 'rc=0; for n in "$@"; do case $n in /dev/sda) printf "DEVNAME=/dev/sda\nTYPE=ext4\nUSAGE=filesystem\n\n";; /dev/sdb) rc=2; break;; esac; done; exit $rc');
 [$rc, $out] = $cap('f10', "--root $R5 --probe"); $bk = (string)@file_get_contents("$W/f10/blkid.export");
 $is('F10 sdb has no signature: the record of sda is still captured', $rc === 0 && strpos($bk, 'DEVNAME=/dev/sda') !== false, "rc=$rc " . substr($out, 0, 120));
+$fake('blkid', 'for n in "$@"; do case $n in /dev/sda) printf "DEVNAME=/dev/sda\nTYPE=ext4\n\n";; /dev/sdb) echo "probe failed" >&2; exit 1;; esac; done');
+[$rc, $out] = $cap('f10w', "--root $R5 --probe"); $bk = (string)@file_get_contents("$W/f10w/blkid.export");
+$is('F10 a real failure (exit status 1) of one device is warned about and the others are kept', $rc === 0 && strpos($bk, 'DEVNAME=/dev/sda') !== false && strpos($out . $text("$W/f10w"), 'blkid /dev/sdb') !== false, "rc=$rc " . substr($out, 0, 120));
 $fake('blkid', 'for n in "$@"; do case $n in /dev/sda|/dev/sdb) printf "DEVNAME=$n\nTYPE=ext4\n\n";; esac; done; exit 0');
 [$rc] = $cap('f10c', "--root $R5 --probe"); $bk = (string)@file_get_contents("$W/f10c/blkid.export");
 $is('F10 control: both devices with a signature give both records', $rc === 0 && strpos($bk, 'DEVNAME=/dev/sda') !== false && strpos($bk, 'DEVNAME=/dev/sdb') !== false, "rc=$rc");
@@ -127,6 +131,10 @@ $is('F1 control: the same command with no stderr output works', $rc === 0 && is_
 foreach (['--root', '--from', '--id'] as $opt) {
   [$rc, $out] = $cap("f7" . ltrim($opt, '-'), "--no-commands $opt");
   $is("F7 $opt without its operand: exit 2, nothing written", $rc === 2 && !file_exists("$W/f7" . ltrim($opt, '-')), "rc=$rc " . substr($out, 0, 100));
+}
+foreach (['--root', '--id'] as $opt) {
+  [$rc, $out] = $cap("f7e" . ltrim($opt, '-'), "--no-commands $opt ''");
+  $is("F7 $opt with an empty operand: exit 2, nothing written", $rc === 2 && !file_exists("$W/f7e" . ltrim($opt, '-')), "rc=$rc " . substr($out, 0, 100));
 }
 [$rc] = $cap('f7c', "--no-commands --root $E --id x"); $is('F7 control: the options with their operands work', $rc === 0, "rc=$rc");
 exit($fail);

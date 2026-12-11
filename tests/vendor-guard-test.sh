@@ -22,6 +22,7 @@ sentinels() { for f in "$K/repo/.git/HEAD" "$K/repo/lib/hwfx.php" "$K/repo/tools
 refuse() {   # refuse DESCRIPTION DEST-AS-GIVEN [CWD-relative-to-K]
   local what=$1 dest=$2 cwd=${3:-repo} out rc
   mk || { bad "setup for $what"; return; }
+  [ -z "${MARKED:-}" ] || { echo x >"$K/HWFX-VERSION"; echo x >"$K/repo/HWFX-VERSION"; }   # looks like a previous copy: only the repository/parent guard can refuse
   out=$(cd "$K/$cwd" && HOME=$K/userdir timeout 60 "$K/repo/tools/vendor.sh" "$dest" nvme-mini 2>&1); rc=$?
   if [ $rc != 0 ] && gone=$(sentinels) ; then ok "refused: $what (rc $rc)"; else bad "$what: rc=$rc ${gone:-}; $(echo "$out" | head -c 200 | tr '\n' ' ')"; fi
 }
@@ -38,6 +39,9 @@ refuse 'the repository, trailing /.'         "$K/repo/."
 refuse 'the parent of the repository'        "$K"
 refuse 'a symlink to the repository'         "$K/link-repo"
 refuse 'a symlink to the parent'             "$K/link-parent"
+MARKED=1 refuse 'the repository when it holds HWFX-VERSION'  "$K/repo"
+MARKED=1 refuse 'the parent of the repository when it holds HWFX-VERSION' "$K"
+MARKED=1 refuse 'a symlink to the parent when it holds HWFX-VERSION' "$K/link-parent"
 refuse 'a directory of someone else s files' "$K/other"
 refuse 'a symlink to such a directory'       "$K/link-other"
 refuse 'a directory inside the repository'   'hosts'
