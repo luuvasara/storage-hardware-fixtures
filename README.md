@@ -92,7 +92,9 @@ What it anonymises, in every file and in every form a value is printed in (raw, 
 - the host name (the default names `Tower`, `localhost`, `truenas`, `openmediavault` and `pve` stay);
 - MAC addresses, which become `02:00:00:00:00:00`, and IPv4 addresses, which become `192.0.2.1`.
 
-What it refuses: after the replacement it searches every file again for each value it collected. If one is left, it writes nothing and exits with code 3. It also stops when the output directory already exists.
+A label that is short or a common word (`disk`, `cache`, `data`) is replaced only where a label stands: the `label` and `partlabel` values in `lsblk.json`, the `ID_FS_LABEL` and `ID_PART_ENTRY_NAME` lines in udev data, the `LABEL` and `PART_ENTRY_NAME` lines in `blkid.export`, and the `by-label` and `by-partlabel` links. Everywhere else the same word is a field name or an ordinary value (`"type": "disk"`) and stays. The check afterwards looks for such a label in the same places.
+
+What it refuses: after the replacement it searches every file again for each value it collected, and the file names and the manifest entries as well. If one is left, or a JSON report cannot be read (so nothing can be searched for in it), it writes nothing and exits with code 3. It also stops when the output directory already exists.
 
 Then read the result before you share it. Model names, sizes, the PCI tree and the BIOS version stay, and together they can still point to one machine. Fill in `description` in `manifest.json`, move the directory to `hosts/<id>/`, run `tests/run.sh`, and open a pull request.
 

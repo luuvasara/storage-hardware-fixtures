@@ -23,19 +23,25 @@
  * --keep-ids skips anonymisation (only for tests on trees that hold no real data); --from DIR takes lsblk.json, lspci.txt,
  * blkid.export, dmidecode.txt, smartctl/*.json and nvme/*.id-ctrl.json from DIR instead of running the commands (implies
  * --no-commands).
+ * Short or generic LABELS (disk, cache, data ...) are replaced and searched for only where a label stands - the label / partlabel
+ * values of lsblk.json, udev ID_FS_LABEL / ID_PART_ENTRY_NAME lines, blkid LABEL / PART_ENTRY_NAME lines, by-label / by-partlabel
+ * links - because the same word elsewhere is a field name or value ("type": "disk"). Other short or generic values are whole tokens.
+ * File names and manifest entries are checked too; a JSON report that does not decode, or a pattern that fails, is exit 3.
  * Needs PHP 7.4+ (proc_open with an argument list). Writes only OUT-DIR. */
 
 $o = ['id' => null, 'root' => '', 'from' => '', 'cmd' => true, 'smart' => false, 'probe' => false, 'anon' => true];
 $args = array_slice($argv, 1); $out = null;
+/* the operand of an option that needs one: missing or empty is a usage error (an empty --root would silently capture the live host) */
+$operand = function (string $opt) use (&$i, $args): string { $v = $args[$i + 1] ?? ''; if ($v === '') { fwrite(STDERR, "$opt needs an operand\n"); exit(2); } $i++; return $v; };
 for ($i = 0; $i < count($args); $i++) {
   switch ($args[$i]) {
-    case '--id': $o['id'] = $args[++$i] ?? ''; break;
-    case '--root': $o['root'] = rtrim($args[++$i] ?? '', '/'); break;
+    case '--id': $o['id'] = $operand('--id'); break;
+    case '--root': $o['root'] = rtrim($operand('--root'), '/'); break;
     case '--no-commands': $o['cmd'] = false; break;
     case '--smart': $o['smart'] = true; break;
     case '--probe': $o['probe'] = true; break;
     case '--keep-ids': $o['anon'] = false; break;
-    case '--from': $o['from'] = rtrim($args[++$i] ?? '', '/'); $o['cmd'] = false; break;
+    case '--from': $o['from'] = rtrim($operand('--from'), '/'); $o['cmd'] = false; break;
     default: if ($out === null && $args[$i] !== '' && $args[$i][0] !== '-') $out = $args[$i]; else { fwrite(STDERR, "unknown argument {$args[$i]}\n"); exit(2); }
   }
 }
@@ -134,9 +140,20 @@ foreach ($devs as $p => $d) {
 }
 
 $files = ['sysfs.umockdev' => [$um, ['kind' => 'umockdev', 'layer' => 'hardware', 'command' => 'tools/capture.php or tools/capture.py (umockdev-record format)']]];
+/* run a command: [its stdout when it exited 0 (else null), "rc=N stderr", the exit status, its stdout]. Both pipes are read together
+ * (a command that fills its stderr pipe before it closes stdout would otherwise block for ever). */
 $run = function (array $argv) { $p = @proc_open($argv, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp);
-  if (!is_resource($p)) return [null, 'cannot start']; $so = stream_get_contents($pp[1]); $se = stream_get_contents($pp[2]); fclose($pp[1]); fclose($pp[2]); $rc = proc_close($p);
-  return [$rc === 0 ? $so : null, "rc=$rc " . trim($se)]; };
+  if (!is_resource($p)) return [null, 'cannot start', -1, ''];
+  $buf = [1 => '', 2 => '']; $open = [1 => $pp[1], 2 => $pp[2]];
+  foreach ($open as $st) stream_set_blocking($st, false);
+  while ($open) {
+    $r = array_values($open); $w = $x = null;
+    if (stream_select($r, $w, $x, 5) === false) break;
+    foreach ($r as $st) { $k = array_search($st, $open, true); $d = fread($st, 65536); if ($d !== false && $d !== '') $buf[$k] .= $d; if (feof($st)) { fclose($st); unset($open[$k]); } }
+  }
+  foreach ($open as $st) fclose($st);
+  $rc = proc_close($p);
+  return [$rc === 0 ? $buf[1] : null, "rc=$rc " . trim($buf[2]), $rc, $buf[1]]; };
 $warn = [];
 if ($o['cmd']) {
   foreach ([['lsblk.json', 'lsblk', ['lsblk', '--json', '--output-all', '--bytes']], ['lspci.txt', 'lspci', ['lspci', '-nn', '-vmm', '-D']]] as [$f, $kind, $argv]) {
@@ -146,9 +163,12 @@ if ($o['cmd']) {
   }
   if ($o['smart']) foreach (@scandir("$S/block") ?: [] as $b) {
     if (!preg_match('/^(sd[a-z]+|nvme\d+n\d+)$/', $b)) continue;
-    [$t, $err] = $run(['smartctl', '--json=o', '-x', '-n', 'standby', "/dev/$b"]);
-    $j = json_decode((string)$t, true);
-    if ($t === null && !is_array($j)) { $warn[] = "smartctl /dev/$b: $err (2 = could not open: run as root, or the drive is in standby and was skipped on purpose)"; continue; }
+    // smartctl's exit status is a bit mask (smartctl(8), EXIT STATUS): bit 0 = command line did not parse, bit 1 = device open failed,
+    // no IDENTIFY data, or low-power mode (-n standby); bits 3-7 only report the drive's health (failing, prefail, error logs). A
+    // report with valid JSON and none of bits 0-1 is kept; bit 2 (a SMART command failed) is kept with a warning.
+    [, $err, $rc, $t] = $run(['smartctl', '--json=o', '-x', '-n', 'standby', "/dev/$b"]);
+    if (!is_array(json_decode($t, true)) || ($rc & 3)) { $warn[] = "smartctl /dev/$b: $err (exit status bit 0 = command line, bit 1 = could not open or no identify data: run as root, or the drive is in standby and was skipped on purpose)"; continue; }
+    if ($rc & 4) $warn[] = "smartctl /dev/$b: $err (exit status bit 2: a SMART command failed, the report may be incomplete)";
     $files["smartctl/$b.json"] = [$t, ['kind' => 'smartctl', 'layer' => 'hardware', 'device' => $b, 'command' => "smartctl --json=o -x -n standby /dev/$b"]];
   }
   foreach (@scandir("$S/class/nvme") ?: [] as $c) {   // the controller's identify data (serial, NQN, FGUID are replaced below)
@@ -161,8 +181,9 @@ if ($o['cmd']) {
   if ($t !== null) $files['dmidecode.txt'] = [$t, ['kind' => 'dmidecode', 'layer' => 'hardware', 'command' => 'dmidecode -t 0 -t 1 -t 2']]; else $warn[] = "dmidecode: $err";
   if ($o['probe']) {
     $nodes = []; foreach ($devs as $d) if ($d['N'] !== null && preg_match('#^(sd|nvme)#', $d['N'])) $nodes[] = "/dev/{$d['N']}";
-    [$t, $err] = $run(array_merge(['blkid', '-p', '-o', 'export'], $nodes));
-    if ($t !== null) $files['blkid.export'] = [$t, ['kind' => 'blkid', 'layer' => 'hardware', 'command' => 'blkid -p -o export <nodes>']]; else $warn[] = "blkid: $err";
+    // one call per node: blkid -p stops at the first device without a signature (exit status 2) and the records before it go with it
+    $t = ''; foreach ($nodes as $n) { [, $err, $rc, $so] = $run(['blkid', '-p', '-o', 'export', $n]); if ($rc === 0) $t .= $so; elseif ($rc !== 2) $warn[] = "blkid $n: $err"; }
+    if ($t !== '') $files['blkid.export'] = [$t, ['kind' => 'blkid', 'layer' => 'hardware', 'command' => 'blkid -p -o export <node>']]; else $warn[] = 'blkid: no device with a signature';
   }
 }
 if ($o['from'] !== '') {   // command output made earlier (or elsewhere), anonymised like a fresh capture: lsblk.json, lspci.txt, blkid.export, smartctl/*.json
@@ -202,7 +223,8 @@ $hexOf = function (string $v): ?string {   // canonical hex of an identifier wri
 };
 $add = function ($v, string $kind, bool $text = false, ?string $like = null) use (&$secrets, $hexOf) {   // $like: share that value's stand-in
   $v = trim((string)$v);
-  if (strlen($v) < 4 || preg_match('/^(0+|none|null|n\/a|unknown|default string|to be filled by o\.e\.m\.|unraid|not specified|not settable|not present|not applicable|(system|base board|chassis) serial number|0123456789|123456789)$/i', $v)) return;
+  // a serial may be as short as three characters (shorter ones are not identifying); other values need four
+  if (strlen($v) < ($kind === 'serial' ? 3 : 4) || preg_match('/^(0+|none|null|n\/a|unknown|default string|to be filled by o\.e\.m\.|unraid|not specified|not settable|not present|not applicable|(system|base board|chassis) serial number|0123456789|123456789)$/i', $v)) return;
   $h = $text ? null : $hexOf($v);
   if ($h !== null) $secrets["h:$h"] = ['v' => $v, 'shape' => 'hex', 'kind' => $kind, 'h' => $h];
   else $secrets['t:' . strtolower($v)] = ['v' => $v, 'shape' => 'text', 'kind' => $kind] + ($like !== null ? ['like' => $like] : []);
@@ -293,13 +315,17 @@ $dmiText = function (string $t) use ($add) {
   if (preg_match_all('/^\s*(Serial Number|UUID|Asset Tag):[ \t]*(.*)$/m', $t, $m, PREG_SET_ORDER))
     foreach ($m as $x) $add($x[2], $x[1] === 'UUID' ? 'uuid' : 'dmi', $x[1] !== 'UUID');
 };
+$undecodable = [];
 foreach ($files as $f => [$t, $e]) {
+  // a JSON report that does not decode (cut off, or text under a .json name) cannot be searched for identifiers: it is never copied
+  if (in_array($e['kind'] ?? '', ['nvme-id-ctrl', 'smartctl', 'lsblk'], true) && !is_array(json_decode($t, true))) { $undecodable[] = $f; continue; }
   if (($e['kind'] ?? '') === 'nvme-id-ctrl') $nvmeJson(json_decode($t, true));
   if (($e['kind'] ?? '') === 'dmidecode') $dmiText($t);
   if (($e['kind'] ?? '') === 'smartctl') { $j = json_decode($t, true); $smartJson($j, $add); $out_ = $j['smartctl']['output'] ?? null; $smartText(is_array($out_) ? implode("\n", array_filter($out_, 'is_string')) : ''); }
   if (($e['kind'] ?? '') === 'unraid-smart') $smartText($t);
   if (($e['kind'] ?? '') === 'unraid-state') foreach (explode("\n", $t) as $line) if (preg_match('/^id="(.+)_([^_"]+)"$/', $line, $m)) $add($m[2], 'serial', true);
 }
+if ($undecodable && $o['anon']) { fwrite(STDERR, "not readable as JSON, so no identifier in it can be found; nothing written:\n  " . implode("\n  ", $undecodable) . "\n"); exit(3); }
 $host = trim((string)@file_get_contents("$R/proc/sys/kernel/hostname")) ?: ($R === '' ? php_uname('n') : '');
 // a system's default name is not an identifier (Unraid "Tower", TrueNAS "truenas", OpenMediaVault, Proxmox "pve")
 if ($host !== '' && !in_array(strtolower($host), ['tower', 'localhost', 'truenas', 'openmediavault', 'pve'], true)) $add($host, 'hostname', true);
@@ -366,14 +392,23 @@ foreach ($secrets as $key => $s) {
 }
 uksort($hexMap, function ($a, $b) { return strlen($b) - strlen($a); });
 // substring replacement, longest first, case-insensitive; exceptions only as whole tokens
-$textSub = []; $textTok = [];
-foreach ($textMap as $from => $to) { $v = null; foreach ($exceptions as $x => $_) if (in_array($from, $textForms($x), true)) $v = $x; if ($v !== null) $textTok[$from] = $to; else $textSub[$from] = $to; }
+$textSub = []; $textTok = []; $textTokL = [];
+foreach ($textMap as $from => $to) { $v = null; foreach ($exceptions as $x => $_) if (in_array($from, $textForms($x), true)) $v = $x; if ($v === null) $textSub[$from] = $to; elseif ($exceptions[$v] === 'label') $textTokL[$from] = $to; else $textTok[$from] = $to; }
 $byLen = function ($a, $b) { return strlen($b) - strlen($a); };
-uksort($textSub, $byLen); uksort($textTok, $byLen);
+uksort($textSub, $byLen); uksort($textTok, $byLen); uksort($textTokL, $byLen);
 $textRe = $textSub ? '/(' . implode('|', array_map(function ($x) { return preg_quote($x, '/'); }, array_keys($textSub))) . ')/i' : null;
 $tokRe = $textTok ? '/(?<![A-Za-z0-9])(' . implode('|', array_map(function ($x) { return preg_quote($x, '/'); }, array_keys($textTok))) . ')(?![A-Za-z0-9])/i' : null;
+$tokReL = $textTokL ? '/(?<![A-Za-z0-9])(' . implode('|', array_map(function ($x) { return preg_quote($x, '/'); }, array_keys($textTokL))) . ')(?![A-Za-z0-9])/i' : null;
 $lcMap = function (array $m) { $o = []; foreach ($m as $k => $v) $o[strtolower($k)] = $v; return $o; };
-$textSubLc = $lcMap($textSub); $textTokLc = $lcMap($textTok);
+$textSubLc = $lcMap($textSub); $textTokLc = $lcMap($textTok); $textTokLLc = $lcMap($textTokL);
+/* A short or generic LABEL ("disk", "label", "cache") is replaced, and searched for, only where a label stands: the value of a
+ * label or partlabel field of lsblk's JSON, udev's ID_FS_LABEL / ID_PART_ENTRY_NAME lines (and their _ENC forms), blkid's LABEL /
+ * LABEL_FATBOOT / PART_ENTRY_NAME lines and the by-label / by-partlabel device links. Anywhere else the same word is a field name or
+ * an ordinary value (lsblk's "type": "disk") and replacing it would corrupt the file. Group 2 of each pattern is the value. */
+const CAP_LABEL_FIELDS = ['/("(?:label|partlabel)"\s*:\s*")((?:[^"\\\\]|\\\\.)*)(")/', '/^(E: ID_(?:FS_LABEL|PART_ENTRY_NAME)(?:_ENC)?=)(.*)()$/m',
+  '/^((?:LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)=)(.*)()$/m', '#(/by-(?:part)?label/)(\\S*)()#'];
+// a failed pattern (too large, backtrack limit) must never become an empty or half replaced file
+$must = function ($r) { if ($r === null) { fwrite(STDERR, "a pattern failed (too many identifiers for one regular expression?); nothing written\n"); exit(3); } return $r; };
 $macRe = '/\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/i';
 $ipRe = '/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/';
 $rewriteSmart = function ($j) use (&$rewriteSmart, $standIn) {   // the number objects, from the stand-in hex
@@ -390,10 +425,12 @@ $rewriteSmart = function ($j) use (&$rewriteSmart, $standIn) {   // the number o
 if ($o['anon']) foreach ($files as $f => [$t, $e]) {
   if (($e['kind'] ?? '') === 'smartctl' && is_array($j = json_decode($t, true)) && ($enc = json_encode($rewriteSmart($j), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) !== false) $t = "$enc\n";
   $t = strtr($t, $hexMap);
-  if ($textRe) $t = preg_replace_callback($textRe, function ($m) use ($textSubLc) { return $textSubLc[strtolower($m[1])]; }, $t);
-  if ($tokRe) $t = preg_replace_callback($tokRe, function ($m) use ($textTokLc) { return $textTokLc[strtolower($m[1])]; }, $t);
-  $t = preg_replace($macRe, '02:00:00:00:00:00', $t);
-  $t = preg_replace($ipRe, '192.0.2.1', $t);
+  if ($textRe) $t = $must(preg_replace_callback($textRe, function ($m) use ($textSubLc) { return $textSubLc[strtolower($m[1])]; }, $t));
+  if ($tokRe) $t = $must(preg_replace_callback($tokRe, function ($m) use ($textTokLc) { return $textTokLc[strtolower($m[1])]; }, $t));
+  if ($tokReL) foreach (CAP_LABEL_FIELDS as $pat) $t = $must(preg_replace_callback($pat, function ($m) use ($tokReL, $textTokLLc, $must) {
+    return $m[1] . $must(preg_replace_callback($tokReL, function ($k) use ($textTokLLc) { return $textTokLLc[strtolower($k[1])]; }, $m[2])) . $m[3]; }, $t));
+  $t = $must(preg_replace($macRe, '02:00:00:00:00:00', $t));
+  $t = $must(preg_replace($ipRe, '192.0.2.1', $t));
   $files[$f][0] = $t;
 }
 /* 2. verify, fail closed: no collected identifier may be left in any file, in any form */
@@ -405,16 +442,31 @@ if ($o['anon']) foreach ($files as $f => [$t, $e]) {
   if (is_array($j)) array_walk_recursive($j, function ($v) use (&$corpus) { if (is_string($v)) $corpus .= "$v\n"; });
   if (preg_match_all('/^H: [^=]+=([0-9a-fA-F]+)$/m', $t, $hm)) foreach ($hm[1] as $x) $corpus .= (string)@hex2bin(strlen($x) % 2 ? "0$x" : $x) . "\n";
   if (($e['kind'] ?? '') === 'smartctl') { $nums = []; $smartJson($j, function ($v, $kind) use (&$nums) { $nums[] = $v; }); $corpus .= implode("\n", $nums) . "\n"; }
+  $labels = '';   // the label fields of the file, as plain text, for the short and generic labels
+  foreach (CAP_LABEL_FIELDS as $pat) if (preg_match_all($pat, $t, $lm)) foreach ($lm[2] as $x) { $d = json_decode("\"$x\""); $labels .= $x . "\n" . $udevDecode($x) . "\n" . preg_replace('/\\\\(.)/s', '$1', $x) . "\n" . (is_string($d) ? $d : '') . "\n"; }
   $norm = $normText($corpus);
   $alnumCorpus = $alnum($corpus);   // backstop: only letters and digits on both sides (udev drops and replaces characters)
   foreach ($secrets as $s) {
     if ($s['shape'] === 'hex') $hit = strpos($norm, $s['h']) !== false;
-    elseif (isset($exceptions[$s['v']]) && $isException($s['v'])) $hit = (bool)preg_match('/(?<![A-Za-z0-9])' . preg_quote($s['v'], '/') . '(?![A-Za-z0-9])/i', $corpus);
+    elseif (isset($exceptions[$s['v']]) && $isException($s['v'])) {
+      $r = preg_match('/(?<![A-Za-z0-9])' . preg_quote($s['v'], '/') . '(?![A-Za-z0-9])/i', $exceptions[$s['v']] === 'label' ? $labels : $corpus);
+      if ($r === false) $left[] = "$f: could not be searched for a {$s['kind']} identifier"; $hit = $r === 1;
+    }
     // the ASCII-letters-and-digits backstop only where that leaves enough to search for; never instead of the main check
     else $hit = strpos($norm, $normText($s['v'])) !== false || strlen($an = $alnum($s['v'])) >= 6 && strpos($alnumCorpus, $an) !== false;
     if ($hit) $left[] = "$f: a {$s['kind']} identifier";
   }
   if (preg_match($macRe, str_replace('02:00:00:00:00:00', '', $t))) $left[] = "$f: a MAC address";
+}
+/* the names of the files and their manifest entries (device, command, mount) are published too: an identifier in one of them (a file named
+ * after a serial) is as much a leak as one in a file (short and generic values are left out: they are whole-token words, not names) */
+if ($o['anon']) {
+  $meta = ''; foreach ($files as $f => [$t, $e]) $meta .= "$f\n" . implode("\n", array_filter($e, 'is_string')) . "\n";
+  $mnorm = $normText($meta);
+  foreach ($secrets as $s) {
+    if ($s['shape'] === 'text' && isset($exceptions[$s['v']])) continue;
+    if ($s['shape'] === 'hex' ? strpos($mnorm, $s['h']) !== false : strpos($mnorm, $normText($s['v'])) !== false) $left[] = "a file name or manifest entry: a {$s['kind']} identifier";
+  }
 }
 if ($left) { fwrite(STDERR, "anonymisation incomplete, nothing written:\n  " . implode("\n  ", array_unique($left)) . "\n"); exit(3); }
 

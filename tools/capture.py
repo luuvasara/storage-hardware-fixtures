@@ -8,6 +8,11 @@ tools/capture.php, step for step, for hosts that have Python 3 and no PHP: on th
 (tests/capture-same-test.sh). What it records, what it replaces and what it refuses is described in tools/capture.php
 and README.md; the options are the same. Python 3.6+, standard library only.
 
+Short or generic LABELS (disk, cache, data ...) are replaced and searched for only where a label stands: the label / partlabel
+values of lsblk.json, udev ID_FS_LABEL / ID_PART_ENTRY_NAME lines, blkid LABEL / PART_ENTRY_NAME lines, by-label / by-partlabel
+links; the same word elsewhere is a field name or value ("type": "disk"). File names and manifest entries are checked too; a JSON
+report that does not decode is exit 3.
+
 Content is handled as bytes and every pattern is a bytes pattern, as PHP's PCRE works on bytes; where PHP has a quirk
 that changes the output (json_encode of floats and of empty arrays, array keys that are decimal numbers), it is
 reproduced on purpose and marked "as PHP".
@@ -325,12 +330,15 @@ def main(argv: list) -> int:
     i = 0
     while i < len(argv):
         a = argv[i]
+        if a in ('--id', '--root', '--from'):
+            # the operand of an option that needs one: missing or empty is a usage error (an empty --root would silently capture the live host)
+            if i + 1 >= len(argv) or argv[i + 1] == '':
+                die('%s needs an operand\n' % a, 2)
+            i += 1
         if a == '--id':
-            i += 1
-            o['id'] = argv[i] if i < len(argv) else ''
+            o['id'] = argv[i]
         elif a == '--root':
-            i += 1
-            o['root'] = (argv[i] if i < len(argv) else '').rstrip('/')
+            o['root'] = argv[i].rstrip('/')
         elif a == '--no-commands':
             o['cmd'] = False
         elif a == '--smart':
@@ -340,8 +348,7 @@ def main(argv: list) -> int:
         elif a == '--keep-ids':
             o['anon'] = False
         elif a == '--from':
-            i += 1
-            o['from'] = (argv[i] if i < len(argv) else '').rstrip('/')
+            o['from'] = argv[i].rstrip('/')
             o['cmd'] = False
         elif out is None and a != '' and a[0] != '-':
             out = a
@@ -433,11 +440,12 @@ def cap_udev(R: str, devnum: str) -> dict:
 
 
 def run(argv: list):
+    """(stdout when the command exited 0 else None, b"rc=N stderr", the exit status, its stdout)"""
     try:
         p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError:
-        return None, b'cannot start'
-    return (p.stdout if p.returncode == 0 else None), b'rc=%d ' % p.returncode + p.stderr.strip(WS)
+        return None, b'cannot start', -1, b''
+    return (p.stdout if p.returncode == 0 else None), b'rc=%d ' % p.returncode + p.stderr.strip(WS), p.returncode, p.stdout
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -526,7 +534,7 @@ def capture(o: dict, out: str) -> int:
     warn = []
     if o['cmd']:
         for f, kind, argv in [('lsblk.json', 'lsblk', ['lsblk', '--json', '--output-all', '--bytes']), ('lspci.txt', 'lspci', ['lspci', '-nn', '-vmm', '-D'])]:
-            t, e = run(argv)
+            t, e, _, _ = run(argv)
             if t is None:
                 warn.append(' '.join(argv).encode() + b': ' + e)
                 continue
@@ -535,32 +543,43 @@ def capture(o: dict, out: str) -> int:
             for b in scandir(S + '/block'):
                 if not re.match(r'^(sd[a-z]+|nvme\d+n\d+)$', b):
                     continue
-                t, e = run(['smartctl', '--json=o', '-x', '-n', 'standby', '/dev/' + b])
-                j = json_decode(t or b'')
-                if t is None and not isinstance(j, PArr):
-                    warn.append(b'smartctl /dev/' + fb(b) + b': ' + e + b' (2 = could not open: run as root, or the drive is in standby and was skipped on purpose)')
+                # smartctl's exit status is a bit mask (smartctl(8), EXIT STATUS): bit 0 = command line did not parse, bit 1 = device open failed,
+                # no IDENTIFY data, or low-power mode (-n standby); bits 3-7 only report the drive's health (failing, prefail, error logs). A
+                # report with valid JSON and none of bits 0-1 is kept; bit 2 (a SMART command failed) is kept with a warning.
+                _, e, rc, t = run(['smartctl', '--json=o', '-x', '-n', 'standby', '/dev/' + b])
+                if not isinstance(json_decode(t), PArr) or rc & 3:
+                    warn.append(b'smartctl /dev/' + fb(b) + b': ' + e + b' (exit status bit 0 = command line, bit 1 = could not open or no identify data: run as root, or the drive is in standby and was skipped on purpose)')
                     continue
+                if rc & 4:
+                    warn.append(b'smartctl /dev/' + fb(b) + b': ' + e + b' (exit status bit 2: a SMART command failed, the report may be incomplete)')
                 files['smartctl/%s.json' % b] = [t, {'kind': 'smartctl', 'layer': 'hardware', 'device': b, 'command': 'smartctl --json=o -x -n standby /dev/' + b}]
         for c in scandir(S + '/class/nvme'):
             if not re.match(r'^nvme\d+$', c):
                 continue
-            t, e = run(['nvme', 'id-ctrl', '-o', 'json', '/dev/' + c])
+            t, e, _, _ = run(['nvme', 'id-ctrl', '-o', 'json', '/dev/' + c])
             if t is None:
                 warn.append(b'nvme id-ctrl /dev/' + fb(c) + b': ' + e)
                 continue
             files['nvme/%s.id-ctrl.json' % c] = [t, {'kind': 'nvme-id-ctrl', 'layer': 'hardware', 'device': c, 'command': 'nvme id-ctrl -o json /dev/' + c}]
-        t, e = run(['dmidecode', '-t', '0', '-t', '1', '-t', '2'])
+        t, e, _, _ = run(['dmidecode', '-t', '0', '-t', '1', '-t', '2'])
         if t is not None:
             files['dmidecode.txt'] = [t, {'kind': 'dmidecode', 'layer': 'hardware', 'command': 'dmidecode -t 0 -t 1 -t 2'}]
         else:
             warn.append(b'dmidecode: ' + e)
         if o['probe']:
             nodes = ['/dev/' + fs(d['N']) for d in devs.values() if d['N'] is not None and re.match(rb'^(sd|nvme)', d['N'])]
-            t, e = run(['blkid', '-p', '-o', 'export'] + nodes)
-            if t is not None:
-                files['blkid.export'] = [t, {'kind': 'blkid', 'layer': 'hardware', 'command': 'blkid -p -o export <nodes>'}]
+            # one call per node: blkid -p stops at the first device without a signature (exit status 2) and the records before it go with it
+            t = b''
+            for n in nodes:
+                _, e, rc, so = run(['blkid', '-p', '-o', 'export', n])
+                if rc == 0:
+                    t += so
+                elif rc != 2:
+                    warn.append(b'blkid ' + fb(n) + b': ' + e)
+            if t != b'':
+                files['blkid.export'] = [t, {'kind': 'blkid', 'layer': 'hardware', 'command': 'blkid -p -o export <node>'}]
             else:
-                warn.append(b'blkid: ' + e)
+                warn.append(b'blkid: no device with a signature')
     F = o['from']
     if F != '':
         for f, kind in [('lsblk.json', 'lsblk'), ('lspci.txt', 'lspci'), ('blkid.export', 'blkid')]:
@@ -599,7 +618,8 @@ def capture(o: dict, out: str) -> int:
 
     def add(v, kind: str, text: bool = False, like=None) -> None:
         v = php_str(v).strip(WS)
-        if len(v) < 4 or JUNK.match(v):
+        # a serial may be as short as three characters (shorter ones are not identifying); other values need four
+        if len(v) < (3 if kind == 'serial' else 4) or JUNK.match(v):
             return
         h = None if text else hex_of(v)
         if h is not None:
@@ -745,8 +765,13 @@ def capture(o: dict, out: str) -> int:
         for m in re.finditer(rb'^\s*(Serial Number|UUID|Asset Tag):[ \t]*(.*)$', t, re.M):
             add(m.group(2), 'uuid' if m.group(1) == b'UUID' else 'dmi', m.group(1) != b'UUID')
 
+    undecodable = []
     for f, (t, e) in files.items():
         kind = e.get('kind', '')
+        # a JSON report that does not decode (cut off, or text under a .json name) cannot be searched for identifiers: it is never copied
+        if kind in ('nvme-id-ctrl', 'smartctl', 'lsblk') and not isinstance(json_decode(t), PArr):
+            undecodable.append(f)
+            continue
         if kind == 'nvme-id-ctrl':
             nvme_json(json_decode(t))
         if kind == 'dmidecode':
@@ -764,6 +789,8 @@ def capture(o: dict, out: str) -> int:
                 m = re.match(rb'^id="(.+)_([^_"]+)"$', line)
                 if m:
                     add(m.group(2), 'serial', True)
+    if undecodable and o['anon']:
+        die('not readable as JSON, so no identifier in it can be found; nothing written:\n  ' + '\n  '.join(undecodable) + '\n', 3)
     host = (fread(R + '/proc/sys/kernel/hostname') or b'').strip(WS)
     if host in (b'', b'0'):   # as PHP's ?: ("0" is false there)
         host = fb(os.uname().nodename) if R == '' else b''
@@ -847,17 +874,30 @@ def capture(o: dict, out: str) -> int:
                 exceptions[s['v']] = s['kind']
     by_len = lambda kv: -len(kv[0])   # noqa: E731 - stable, longest first (PHP 8 sorts are stable)
     hex_map = dict(sorted(hex_map.items(), key=by_len))
-    text_sub, text_tok = {}, {}
+    text_sub, text_tok, text_tok_l = {}, {}, {}
     for frm, to in text_map.items():
-        # as PHP: a key of decimal digits is an int there, and in_array(..., true) never finds it among strings
-        tok = not bkey_is_int(frm) and any(frm in text_forms(x) for x in exceptions)
-        (text_tok if tok else text_sub)[frm] = to
+        # as PHP: a key of decimal digits is an int there, and in_array(..., true) never finds it among strings; the last exception that has the form decides
+        v = None
+        if not bkey_is_int(frm):
+            for x in exceptions:
+                if frm in text_forms(x):
+                    v = x
+        (text_sub if v is None else text_tok_l if exceptions[v] == 'label' else text_tok)[frm] = to
     text_sub = dict(sorted(text_sub.items(), key=by_len))
     text_tok = dict(sorted(text_tok.items(), key=by_len))
+    text_tok_l = dict(sorted(text_tok_l.items(), key=by_len))
     text_re = re.compile(b'(' + b'|'.join(re.escape(x) for x in text_sub) + b')', re.I) if text_sub else None
     tok_re = re.compile(rb'(?<![A-Za-z0-9])(' + b'|'.join(re.escape(x) for x in text_tok) + rb')(?![A-Za-z0-9])', re.I) if text_tok else None
+    tok_re_l = re.compile(rb'(?<![A-Za-z0-9])(' + b'|'.join(re.escape(x) for x in text_tok_l) + rb')(?![A-Za-z0-9])', re.I) if text_tok_l else None
     text_sub_lc = {k.lower(): v for k, v in text_sub.items()}
     text_tok_lc = {k.lower(): v for k, v in text_tok.items()}
+    text_tok_l_lc = {k.lower(): v for k, v in text_tok_l.items()}
+    # A short or generic LABEL ("disk", "label", "cache") is replaced, and searched for, only where a label stands: the value of a
+    # label or partlabel field of lsblk's JSON, udev's ID_FS_LABEL / ID_PART_ENTRY_NAME lines (and their _ENC forms), blkid's LABEL /
+    # LABEL_FATBOOT / PART_ENTRY_NAME lines and the by-label / by-partlabel device links. Anywhere else the same word is a field name or
+    # an ordinary value (lsblk's "type": "disk") and replacing it would corrupt the file. Group 2 of each pattern is the value.
+    label_fields = [re.compile(rb'("(?:label|partlabel)"\s*:\s*")((?:[^"\\]|\\.)*)(")'), re.compile(rb'^(E: ID_(?:FS_LABEL|PART_ENTRY_NAME)(?:_ENC)?=)(.*)()$', re.M),
+                    re.compile(rb'^((?:LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)=)(.*)()$', re.M), re.compile(rb'(/by-(?:part)?label/)(\S*)()')]
     mac_re = re.compile(rb'\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b', re.I)
     ip_re = re.compile(rb'\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b')
     hex_re = re.compile(b'|'.join(re.escape(x) for x in hex_map)) if hex_map else None
@@ -905,6 +945,9 @@ def capture(o: dict, out: str) -> int:
                 t = text_re.sub(lambda m: text_sub_lc[m.group(1).lower()], t)
             if tok_re:
                 t = tok_re.sub(lambda m: text_tok_lc[m.group(1).lower()], t)
+            if tok_re_l:
+                for pat in label_fields:
+                    t = pat.sub(lambda m: m.group(1) + tok_re_l.sub(lambda k: text_tok_l_lc[k.group(1).lower()], m.group(2)) + m.group(3), t)
             t = mac_re.sub(b'02:00:00:00:00:00', t)
             t = ip_re.sub(b'192.0.2.1', t)
             files[f][0] = t
@@ -932,13 +975,22 @@ def capture(o: dict, out: str) -> int:
                 nums = []
                 smart_json(j, lambda v, kind, text=False, like=None: nums.append(v))
                 corpus += b'\n'.join(nums) + b'\n'
+            labels = b''   # the label fields of the file, as plain text, for the short and generic labels
+            for pat in label_fields:
+                for m in pat.finditer(t):
+                    x = m.group(2)
+                    try:
+                        d = json.loads(b'"' + x + b'"').encode('utf-8')
+                    except (ValueError, UnicodeError):
+                        d = b''
+                    labels += x + b'\n' + udev_decode(x) + b'\n' + re.sub(rb'\\(.)', rb'\1', x, flags=re.S) + b'\n' + d + b'\n'
             nrm = norm_text(corpus)
             an_c = alnum(corpus)
             for s in secrets.values():
                 if s['shape'] == 'hex':
                     hit = s['h'] in nrm
                 elif s['v'] in exceptions and is_exception(s['v']):
-                    hit = re.search(rb'(?<![A-Za-z0-9])' + re.escape(s['v']) + rb'(?![A-Za-z0-9])', corpus, re.I) is not None
+                    hit = re.search(rb'(?<![A-Za-z0-9])' + re.escape(s['v']) + rb'(?![A-Za-z0-9])', labels if exceptions[s['v']] == 'label' else corpus, re.I) is not None
                 else:
                     an = alnum(s['v'])
                     hit = norm_text(s['v']) in nrm or (len(an) >= 6 and an in an_c)
@@ -946,6 +998,18 @@ def capture(o: dict, out: str) -> int:
                     left.append('%s: a %s identifier' % (f, s['kind']))
             if mac_re.search(t.replace(b'02:00:00:00:00:00', b'')):
                 left.append('%s: a MAC address' % f)
+    # the names of the files and their manifest entries (device, command, mount) are published too: an identifier in one of them (a file named
+    # after a serial) is as much a leak as one in a file (short and generic values are left out: they are whole-token words, not names)
+    if o['anon']:
+        meta = b''
+        for f, (t, e) in files.items():
+            meta += fb(f) + b'\n' + b'\n'.join(fb(x) for x in e.values() if isinstance(x, str)) + b'\n'
+        mnorm = norm_text(meta)
+        for s in secrets.values():
+            if s['shape'] == 'text' and s['v'] in exceptions:
+                continue
+            if (s['h'] in mnorm) if s['shape'] == 'hex' else (norm_text(s['v']) in mnorm):
+                left.append('a file name or manifest entry: a %s identifier' % s['kind'])
     if left:
         die('anonymisation incomplete, nothing written:\n  ' + '\n  '.join(dict.fromkeys(left)) + '\n', 3)
 
@@ -993,7 +1057,7 @@ def capture(o: dict, out: str) -> int:
     m['files'] = []
     if o['cmd']:
         for k, argv in [('lsblk', ['lsblk', '--version']), ('smartctl', ['smartctl', '--version']), ('nvme', ['nvme', 'version']), ('dmidecode', ['dmidecode', '--version'])]:
-            t, _ = run(argv)
+            t, _, _, _ = run(argv)
             if t is not None:
                 first = t.strip(WS).lstrip(b'\n').split(b'\n')[0] if t.strip(WS) != b'' else b''
                 m['tools'][k] = ascii_(first)
