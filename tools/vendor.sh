@@ -26,7 +26,7 @@ rm -rf "${DEST:?}"; mkdir -p "$DEST"
 (cd "$REPO" && git ls-files -z -- "${paths[@]}" | xargs -0 cp -a --parents -t "$DEST/")
 n=$(cd "$REPO" && git ls-files -- "${paths[@]}" | wc -l)
 [ "$n" -gt 0 ] || { echo "nothing tracked to copy (commit first)" >&2; exit 1; }
-git -C "$REPO" log -1 --format='%h %cs' >"$DEST/HWFX-VERSION"
+git -C "$REPO" log -1 --format='%H %cs' >"$DEST/HWFX-VERSION"
 # the sha256 of every copied file as the upstream commit has it: a consumer test checks its copy against this list, and
 # against the upstream repository when that is at hand (tools/vendor-check.sh)
 (cd "$REPO" && git ls-files -z -- "${paths[@]}" | while IFS= read -r -d '' f; do printf '%s  %s\n' "$(git show "HEAD:$f" | sha256sum | cut -d' ' -f1)" "$f"; done) >"$DEST/HWFX-SHA256SUMS"

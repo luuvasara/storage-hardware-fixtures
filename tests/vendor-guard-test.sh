@@ -51,6 +51,7 @@ mk && { mkdir -p "$W/shim"; for c in rm cp; do printf '#!/bin/sh\nfor a in "$@";
 }
 # accepted: a new directory, an empty one, a symlink to a previous copy, a re-vendor into a previous copy
 mk; (cd "$K/repo" && tools/vendor.sh ../render/hwfx nvme-mini >/dev/null 2>&1) && tools/vendor-check.sh "$K/render/hwfx" "$K/repo" >/dev/null 2>&1 && [ -e "$K/render/a" ] && ok "a new directory is vendored into" || bad "a new directory was refused"
+read -r v _ <"$K/render/hwfx/HWFX-VERSION"; [[ $v =~ ^[0-9a-f]{40}$ ]] && ok "HWFX-VERSION names the commit in full (a short id can become ambiguous upstream)" || bad "HWFX-VERSION starts with '$v', not a full commit id"
 mkdir -p "$K/empty"; (cd "$K/repo" && tools/vendor.sh ../empty nvme-mini >/dev/null 2>&1) && [ -s "$K/empty/HWFX-VERSION" ] && ok "an empty directory is vendored into" || bad "an empty directory was refused"
 echo extra >"$K/render/hwfx/lib/extra.php"; (cd "$K/repo" && tools/vendor.sh ../render/hwfx nvme-mini >/dev/null 2>&1) && [ ! -e "$K/render/hwfx/lib/extra.php" ] && ok "a previous copy is replaced (re-vendor)" || bad "a previous copy was refused or not replaced"
 ln -s "$K/render/hwfx" "$K/link-copy"; (cd "$K/repo" && tools/vendor.sh ../link-copy nvme-mini >/dev/null 2>&1) && [ -s "$K/render/hwfx/HWFX-VERSION" ] && ok "a symlink to a previous copy is replaced through the link" || bad "a symlink to a previous copy was refused"
