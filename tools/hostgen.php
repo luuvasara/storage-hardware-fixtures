@@ -189,9 +189,15 @@ class HostGen {
 
   /* writes hosts/<id>/: manifest.json, sysfs.umockdev, lsblk.json, blkid.export and the extra files */
   function write(string $dir, array $manifest): void {
-    if (is_dir($dir)) exec('rm -rf ' . escapeshellarg($dir));
-    mkdir($dir, 0755, true);
-    $put = function ($p, $c) use ($dir) { @mkdir(dirname("$dir/$p"), 0755, true); file_put_contents("$dir/$p", $c); };
+    // built next to the old fixture and swapped in only when every file is written: a failed write (disk full, a path that
+    // cannot be created) throws and leaves the previous fixture as it was
+    $final = $dir; $dir = rtrim($dir, '/') . '.new';
+    if (file_exists($dir)) exec('rm -rf ' . escapeshellarg($dir));
+    if (!mkdir($dir, 0755, true)) throw new RuntimeException("cannot create $dir");
+    $put = function ($p, $c) use ($dir) {
+      if (!is_dir(dirname("$dir/$p")) && !mkdir(dirname("$dir/$p"), 0755, true)) { exec('rm -rf ' . escapeshellarg($dir)); throw new RuntimeException("cannot create the directory of $dir/$p"); }
+      if (file_put_contents("$dir/$p", $c) !== strlen($c)) { exec('rm -rf ' . escapeshellarg($dir)); throw new RuntimeException("cannot write $dir/$p"); }
+    };
     $files = [];
     $put('sysfs.umockdev', $this->umockdev());
     $files[] = ['path' => 'sysfs.umockdev', 'kind' => 'umockdev', 'layer' => 'hardware', 'command' => 'umockdev-record --all (block devices, their parents, ata/scsi/dmi classes)'];
@@ -209,6 +215,8 @@ class HostGen {
     }
     $m = ['format' => 'hwfx', 'format_version' => 2] + $manifest + ['platforms' => array_keys($platforms), 'files' => $files];
     $put('manifest.json', json_encode($m, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+    if (file_exists($final)) exec('rm -rf ' . escapeshellarg($final));
+    if (!rename($dir, $final)) throw new RuntimeException("cannot move $dir to $final");
   }
 }
 
