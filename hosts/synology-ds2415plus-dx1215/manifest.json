@@ -1,0 +1,132 @@
+{
+    "format": "hwfx",
+    "format_version": 2,
+    "id": "synology-ds2415plus-dx1215",
+    "description": "a Synology DS2415+ (Atom C2000) with 12 SATA ports on three Marvell 88SE9215 and a DX1215 expansion unit behind four port multipliers on a Marvell 88SE9235; one drive in each unit, the USB flash drive and a 120 MiB Synology USB device",
+    "source": "captured",
+    "written": "2026-12-18",
+    "os": {
+        "name": "Unraid",
+        "version": "7.3.6",
+        "kernel": "6.18.64-Unraid"
+    },
+    "tools": {
+        "lsblk": "lsblk from util-linux 2.42.4",
+        "smartctl": "smartctl 7.5 2025-04-30 r5714 [x86_64-linux-6.18.64-Unraid] (local build)",
+        "nvme": "nvme version 3.2 (git 3.2)",
+        "dmidecode": "3.7"
+    },
+    "anonymised": {
+        "replaced": {
+            "serial": 7,
+            "wwn": 4,
+            "uuid": 20,
+            "label": 4,
+            "dmi": 2,
+            "hostname": 1
+        },
+        "mac": "replaced by 02:00:00:00:00:00",
+        "ipv4": "replaced by 192.0.2.1",
+        "dmi": "sysfs: serials, UUID and asset tags not read; dmidecode.txt: replaced",
+        "token_only": [
+            "label: 4 characters, short, generic or a model name: replaced and checked as a whole token only",
+            "label: 4 characters, short, generic or a model name: replaced and checked as a whole token only"
+        ]
+    },
+    "warnings": [
+        "smartctl /dev/sda: rc=1  (exit status bit 0 = command line, bit 1 = could not open or no identify data: run as root, or the drive is in standby and was skipped on purpose)",
+        "smartctl /dev/sdb: rc=1  (exit status bit 0 = command line, bit 1 = could not open or no identify data: run as root, or the drive is in standby and was skipped on purpose)",
+        "smartctl /dev/sdc: rc=4  (exit status bit 2: a SMART command failed, the report may be incomplete)"
+    ],
+    "platforms": [
+        "unraid"
+    ],
+    "files": [
+        {
+            "path": "sysfs.umockdev",
+            "kind": "umockdev",
+            "layer": "hardware",
+            "command": "tools/capture.php or tools/capture.py (umockdev-record format)"
+        },
+        {
+            "path": "lsblk.json",
+            "kind": "lsblk",
+            "layer": "hardware",
+            "command": "lsblk --json --output-all --bytes"
+        },
+        {
+            "path": "lspci.txt",
+            "kind": "lspci",
+            "layer": "hardware",
+            "command": "lspci -nn -vmm -D"
+        },
+        {
+            "path": "smartctl/sdc.json",
+            "kind": "smartctl",
+            "layer": "hardware",
+            "device": "sdc",
+            "command": "smartctl --json=o -x -n standby /dev/sdc"
+        },
+        {
+            "path": "smartctl/sdd.json",
+            "kind": "smartctl",
+            "layer": "hardware",
+            "device": "sdd",
+            "command": "smartctl --json=o -x -n standby /dev/sdd"
+        },
+        {
+            "path": "dmidecode.txt",
+            "kind": "dmidecode",
+            "layer": "hardware",
+            "command": "dmidecode -t 0 -t 1 -t 2"
+        },
+        {
+            "path": "platforms/unraid/disks.ini",
+            "kind": "unraid-state",
+            "layer": "unraid-state",
+            "platform": "unraid",
+            "mount": "/var/local/emhttp/disks.ini",
+            "command": "copy of /var/local/emhttp/disks.ini"
+        },
+        {
+            "path": "platforms/unraid/devs.ini",
+            "kind": "unraid-state",
+            "layer": "unraid-state",
+            "platform": "unraid",
+            "mount": "/var/local/emhttp/devs.ini",
+            "command": "copy of /var/local/emhttp/devs.ini"
+        },
+        {
+            "path": "platforms/unraid/smart/dev1",
+            "kind": "unraid-smart",
+            "layer": "unraid-state",
+            "platform": "unraid",
+            "mount": "/var/local/emhttp/smart/dev1",
+            "command": "copy of /var/local/emhttp/smart/dev1"
+        },
+        {
+            "path": "platforms/unraid/smart/dev2",
+            "kind": "unraid-smart",
+            "layer": "unraid-state",
+            "platform": "unraid",
+            "mount": "/var/local/emhttp/smart/dev2",
+            "command": "copy of /var/local/emhttp/smart/dev2"
+        },
+        {
+            "path": "platforms/unraid/smart/disk1",
+            "kind": "unraid-smart",
+            "layer": "unraid-state",
+            "platform": "unraid",
+            "mount": "/var/local/emhttp/smart/disk1",
+            "command": "copy of /var/local/emhttp/smart/disk1"
+        },
+        {
+            "path": "platforms/unraid/smart/flash",
+            "kind": "unraid-smart",
+            "layer": "unraid-state",
+            "platform": "unraid",
+            "mount": "/var/local/emhttp/smart/flash",
+            "command": "copy of /var/local/emhttp/smart/flash"
+        }
+    ]
+}

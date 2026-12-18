@@ -1,0 +1,60 @@
+# dmidecode 3.7
+Getting SMBIOS data from sysfs.
+SMBIOS 2.7 present.
+
+Handle 0x0000, DMI type 0, 24 bytes
+Platform Firmware Information
+	Vendor: INSYDE Corp.
+	Version: M.211
+	Release Date: 2017/05/09
+	Address: 0xE0000
+	Runtime Size: 128 KiB
+	ROM Size: 6 MiB
+	Characteristics:
+		PCI is supported
+		Firmware is upgradeable
+		Firmware shadowing is allowed
+		Boot from CD is supported
+		Selectable boot is supported
+		EDD is supported
+		Japanese floppy for NEC 9800 1.2 MB is supported (int 13h)
+		Japanese floppy for Toshiba 1.2 MB is supported (int 13h)
+		5.25"/360 kB floppy services are supported (int 13h)
+		5.25"/1.2 MB floppy services are supported (int 13h)
+		3.5"/720 kB floppy services are supported (int 13h)
+		3.5"/2.88 MB floppy services are supported (int 13h)
+		8042 keyboard services are supported (int 9h)
+		CGA/mono video services are supported (int 10h)
+		ACPI is supported
+		USB legacy is supported
+		BIOS boot specification is supported
+		Targeted content distribution is supported
+		UEFI is supported
+	Platform Firmware Revision: 29.218
+
+Handle 0x0001, DMI type 1, 27 bytes
+System Information
+	Manufacturer: Insyde
+	Product Name: MohonPeak
+	Version: TBD by OEM
+	Serial Number: 123456789
+	UUID: 8f7170e1-526f-084f-c0f4-d02f43a9dc56
+	Wake-up Type: Power Switch
+	SKU Number: Type1Sku0
+	Family: Avoton
+
+Handle 0x0002, DMI type 2, 15 bytes
+Base Board Information
+	Manufacturer: Type2 - Board Vendor Name1
+	Product Name: Type2 - Board Product Name1
+	Version: Type2 - Board Version
+	Serial Number: EX4F794AB934E5
+	Asset Tag: EXE17696127DCE
+	Features:
+		Board is a hosting board
+		Board is replaceable
+	Location In Chassis: <BAD INDEX>
+	Chassis Handle: 0x0003
+	Type: Motherboard
+	Contained Object Handles: 0
+

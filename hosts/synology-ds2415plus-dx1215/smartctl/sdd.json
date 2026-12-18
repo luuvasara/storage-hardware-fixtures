@@ -1,0 +1,1985 @@
+{
+    "json_format_version": [
+        1,
+        0
+    ],
+    "smartctl": {
+        "version": [
+            7,
+            5
+        ],
+        "pre_release": false,
+        "svn_revision": "5714",
+        "platform_info": "x86_64-linux-6.18.64-Unraid",
+        "build_info": "(local build)",
+        "argv": [
+            "smartctl",
+            "--json=o",
+            "-x",
+            "-n",
+            "standby",
+            "/dev/sdd"
+        ],
+        "output": [
+            "smartctl 7.5 2025-04-30 r5714 [x86_64-linux-6.18.64-Unraid] (local build)",
+            "Copyright (C) 2002-25, Bruce Allen, Christian Franke, www.smartmontools.org",
+            "",
+            "=== START OF INFORMATION SECTION ===",
+            "Model Family:     Western Digital Black",
+            "Device Model:     WDC WD1003FZEX-00MK2A0",
+            "Serial Number:    EX979596293FCB",
+            "LU WWN Device Id: 5 000000 97c55acb8",
+            "Firmware Version: 01.01A01",
+            "User Capacity:    1,000,204,886,016 bytes [1.00 TB]",
+            "Sector Sizes:     512 bytes logical, 4096 bytes physical",
+            "Rotation Rate:    7200 rpm",
+            "Device is:        In smartctl database 7.5/6293",
+            "ATA Version is:   ACS-2, ACS-3 T13/2161-D revision 3b",
+            "SATA Version is:  SATA 3.1, 6.0 Gb/s (current: 6.0 Gb/s)",
+            "Local Time is:    Fri Dec 18 12:04:34 2026 EET",
+            "SMART support is: Available - device has SMART capability.",
+            "SMART support is: Enabled",
+            "AAM feature is:   Unavailable",
+            "APM feature is:   Unavailable",
+            "Rd look-ahead is: Enabled",
+            "Write cache is:   Enabled",
+            "DSN feature is:   Unavailable",
+            "ATA Security is:  Disabled, NOT FROZEN [SEC1]",
+            "Power mode is:    ACTIVE or IDLE",
+            "",
+            "=== START OF READ SMART DATA SECTION ===",
+            "SMART overall-health self-assessment test result: PASSED",
+            "",
+            "General SMART Values:",
+            "Offline data collection status:  (0x82)\tOffline data collection activity",
+            "\t\t\t\t\twas completed without error.",
+            "\t\t\t\t\tAuto Offline Data Collection: Enabled.",
+            "Self-test execution status:      (   0)\tThe previous self-test routine completed",
+            "\t\t\t\t\twithout error or no self-test has ever ",
+            "\t\t\t\t\tbeen run.",
+            "Total time to complete Offline ",
+            "data collection: \t\t(11760) seconds.",
+            "Offline data collection",
+            "capabilities: \t\t\t (0x7b) SMART execute Offline immediate.",
+            "\t\t\t\t\tAuto Offline data collection on/off support.",
+            "\t\t\t\t\tSuspend Offline collection upon new",
+            "\t\t\t\t\tcommand.",
+            "\t\t\t\t\tOffline surface scan supported.",
+            "\t\t\t\t\tSelf-test supported.",
+            "\t\t\t\t\tConveyance Self-test supported.",
+            "\t\t\t\t\tSelective Self-test supported.",
+            "SMART capabilities:            (0x0003)\tSaves SMART data before entering",
+            "\t\t\t\t\tpower-saving mode.",
+            "\t\t\t\t\tSupports SMART auto save timer.",
+            "Error logging capability:        (0x01)\tError logging supported.",
+            "\t\t\t\t\tGeneral Purpose Logging supported.",
+            "Short self-test routine ",
+            "recommended polling time: \t (   2) minutes.",
+            "Extended self-test routine",
+            "recommended polling time: \t ( 122) minutes.",
+            "Conveyance self-test routine",
+            "recommended polling time: \t (   5) minutes.",
+            "SCT capabilities: \t       (0x3035)\tSCT Status supported.",
+            "\t\t\t\t\tSCT Feature Control supported.",
+            "\t\t\t\t\tSCT Data Table supported.",
+            "",
+            "SMART Attributes Data Structure revision number: 16",
+            "Vendor Specific SMART Attributes with Thresholds:",
+            "ID# ATTRIBUTE_NAME          FLAGS    VALUE WORST THRESH FAIL RAW_VALUE",
+            "  1 Raw_Read_Error_Rate     POSR-K   200   200   051    -    0",
+            "  3 Spin_Up_Time            POS--K   183   169   021    -    1816",
+            "  4 Start_Stop_Count        -O--CK   094   094   000    -    6076",
+            "  5 Reallocated_Sector_Ct   PO--CK   200   200   140    -    0",
+            "  7 Seek_Error_Rate         -OSR-K   200   200   000    -    0",
+            "  9 Power_On_Hours          -O--CK   068   068   000    -    23629",
+            " 10 Spin_Retry_Count        -O--CK   100   100   000    -    0",
+            " 11 Calibration_Retry_Count -O--CK   100   100   000    -    0",
+            " 12 Power_Cycle_Count       -O--CK   095   095   000    -    5994",
+            "192 Power-Off_Retract_Count -O--CK   200   200   000    -    213",
+            "193 Load_Cycle_Count        -O--CK   198   198   000    -    6027",
+            "194 Temperature_Celsius     -O---K   116   104   000    -    27",
+            "196 Reallocated_Event_Count -O--CK   200   200   000    -    0",
+            "197 Current_Pending_Sector  -O--CK   200   200   000    -    0",
+            "198 Offline_Uncorrectable   ----CK   200   200   000    -    0",
+            "199 UDMA_CRC_Error_Count    -O--CK   200   200   000    -    0",
+            "200 Multi_Zone_Error_Rate   ---R--   200   200   000    -    0",
+            "                            ||||||_ K auto-keep",
+            "                            |||||__ C event count",
+            "                            ||||___ R error rate",
+            "                            |||____ S speed/performance",
+            "                            ||_____ O updated online",
+            "                            |______ P prefailure warning",
+            "",
+            "General Purpose Log Directory Version 1",
+            "SMART           Log Directory Version 1 [multi-sector log support]",
+            "Address    Access  R/W   Size  Description",
+            "0x00       GPL,SL  R/O      1  Log Directory",
+            "0x01           SL  R/O      1  Summary SMART error log",
+            "0x02           SL  R/O      5  Comprehensive SMART error log",
+            "0x03       GPL     R/O      6  Ext. Comprehensive SMART error log",
+            "0x06           SL  R/O      1  SMART self-test log",
+            "0x07       GPL     R/O      1  Extended self-test log",
+            "0x09           SL  R/W      1  Selective self-test log",
+            "0x10       GPL     R/O      1  NCQ Command Error log",
+            "0x11       GPL     R/O      1  SATA Phy Event Counters log",
+            "0x80-0x9f  GPL,SL  R/W     16  Host vendor specific log",
+            "0xa0-0xa7  GPL,SL  VS      16  Device vendor specific log",
+            "0xa8-0xb7  GPL,SL  VS       1  Device vendor specific log",
+            "0xbd       GPL,SL  VS       1  Device vendor specific log",
+            "0xc0       GPL,SL  VS       1  Device vendor specific log",
+            "0xc1       GPL     VS      93  Device vendor specific log",
+            "0xe0       GPL,SL  R/W      1  SCT Command/Status",
+            "0xe1       GPL,SL  R/W      1  SCT Data Transfer",
+            "",
+            "SMART Extended Comprehensive Error Log Version: 1 (6 sectors)",
+            "No Errors Logged",
+            "",
+            "SMART Extended Self-test Log Version: 1 (1 sectors)",
+            "No self-tests have been logged.  [To run self-tests, use: smartctl -t]",
+            "",
+            "SMART Selective self-test log data structure revision number 1",
+            " SPAN  MIN_LBA  MAX_LBA  CURRENT_TEST_STATUS",
+            "    1        0        0  Not_testing",
+            "    2        0        0  Not_testing",
+            "    3        0        0  Not_testing",
+            "    4        0        0  Not_testing",
+            "    5        0        0  Not_testing",
+            "Selective self-test flags (0x0):",
+            "  After scanning selected spans, do NOT read-scan remainder of disk.",
+            "If Selective self-test is pending on power-up, resume after 0 minute delay.",
+            "",
+            "SCT Status Version:                  3",
+            "SCT Version (vendor specific):       258 (0x0102)",
+            "Device State:                        Active (0)",
+            "Current Temperature:                    27 Celsius",
+            "Power Cycle Min/Max Temperature:     21/27 Celsius",
+            "Lifetime    Min/Max Temperature:     10/39 Celsius",
+            "Under/Over Temperature Limit Count:   0/0",
+            "Vendor specific:",
+            "00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "",
+            "SCT Temperature History Version:     2",
+            "Temperature Sampling Period:         1 minute",
+            "Temperature Logging Interval:        1 minute",
+            "Min/Max recommended Temperature:      0/60 Celsius",
+            "Min/Max Temperature Limit:           -41/85 Celsius",
+            "Temperature History Size (Index):    478 (84)",
+            "",
+            "Index    Estimated Time   Temperature Celsius",
+            "  85    2026-12-18 04:07    22  ***",
+            " ...    ..(  5 skipped).    ..  ***",
+            "  91    2026-12-18 04:13    22  ***",
+            "  92    2026-12-18 04:14    23  ****",
+            " ...    ..(  6 skipped).    ..  ****",
+            "  99    2026-12-18 04:21    23  ****",
+            " 100    2026-12-18 04:22    24  *****",
+            " ...    ..(  8 skipped).    ..  *****",
+            " 109    2026-12-18 04:31    24  *****",
+            " 110    2026-12-18 04:32     ?  -",
+            " 111    2026-12-18 04:33    21  **",
+            " 112    2026-12-18 04:34    21  **",
+            " 113    2026-12-18 04:35    22  ***",
+            " 114    2026-12-18 04:36    22  ***",
+            " 115    2026-12-18 04:37    23  ****",
+            " ...    ..(  2 skipped).    ..  ****",
+            " 118    2026-12-18 04:40    23  ****",
+            " 119    2026-12-18 04:41    24  *****",
+            " 120    2026-12-18 04:42    24  *****",
+            " 121    2026-12-18 04:43    24  *****",
+            " 122    2026-12-18 04:44    25  ******",
+            " ...    ..(  5 skipped).    ..  ******",
+            " 128    2026-12-18 04:50    25  ******",
+            " 129    2026-12-18 04:51     ?  -",
+            " 130    2026-12-18 04:52    25  ******",
+            " 131    2026-12-18 04:53    26  *******",
+            " ...    ..( 12 skipped).    ..  *******",
+            " 144    2026-12-18 05:06    26  *******",
+            " 145    2026-12-18 05:07     ?  -",
+            " 146    2026-12-18 05:08    26  *******",
+            " ...    ..( 10 skipped).    ..  *******",
+            " 157    2026-12-18 05:19    26  *******",
+            " 158    2026-12-18 05:20    27  ********",
+            " ...    ..( 19 skipped).    ..  ********",
+            " 178    2026-12-18 05:40    27  ********",
+            " 179    2026-12-18 05:41    26  *******",
+            " ...    ..(356 skipped).    ..  *******",
+            "  58    2026-12-18 11:38    26  *******",
+            "  59    2026-12-18 11:39    25  ******",
+            " ...    ..(  2 skipped).    ..  ******",
+            "  62    2026-12-18 11:42    25  ******",
+            "  63    2026-12-18 11:43    24  *****",
+            " ...    ..(  4 skipped).    ..  *****",
+            "  68    2026-12-18 11:48    24  *****",
+            "  69    2026-12-18 11:49    23  ****",
+            " ...    ..(  4 skipped).    ..  ****",
+            "  74    2026-12-18 11:54    23  ****",
+            "  75    2026-12-18 11:55    22  ***",
+            " ...    ..(  8 skipped).    ..  ***",
+            "  84    2026-12-18 12:04    22  ***",
+            "",
+            "SCT Error Recovery Control command not supported",
+            "",
+            "Device Statistics (GP/SMART Log 0x04) not supported",
+            "",
+            "Pending Defects log (GP Log 0x0c) not supported",
+            "",
+            "SATA Phy Event Counters (GP Log 0x11)",
+            "ID      Size     Value  Description",
+            "0x0001  2            0  Command failed due to ICRC error",
+            "0x0002  2            0  R_ERR response for data FIS",
+            "0x0003  2            0  R_ERR response for device-to-host data FIS",
+            "0x0004  2            0  R_ERR response for host-to-device data FIS",
+            "0x0005  2            0  R_ERR response for non-data FIS",
+            "0x0006  2            0  R_ERR response for device-to-host non-data FIS",
+            "0x0007  2            0  R_ERR response for host-to-device non-data FIS",
+            "0x0008  2            0  Device-to-host non-data FIS retries",
+            "0x0009  2            2  Transition from drive PhyRdy to drive PhyNRdy",
+            "0x000a  2            7  Device-to-host register FISes sent due to a COMRESET",
+            "0x000b  2            0  CRC errors within host-to-device FIS",
+            "0x000f  2            0  R_ERR response for host-to-device data FIS, CRC",
+            "0x0012  2            0  R_ERR response for host-to-device non-data FIS, CRC",
+            "0x8000  4         3858  Vendor specific",
+            ""
+        ],
+        "drive_database_version": {
+            "string": "7.5/6293"
+        },
+        "exit_status": 0
+    },
+    "local_time": {
+        "time_t": 1797588274,
+        "asctime": "Fri Dec 18 12:04:34 2026 EET"
+    },
+    "device": {
+        "name": "/dev/sdd",
+        "info_name": "/dev/sdd [SAT]",
+        "type": "sat",
+        "protocol": "ATA"
+    },
+    "power_mode": {
+        "ata_value": 255,
+        "name": "ACTIVE or IDLE"
+    },
+    "model_family": "Western Digital Black",
+    "model_name": "WDC WD1003FZEX-00MK2A0",
+    "serial_number": "EX979596293FCB",
+    "wwn": {
+        "naa": 5,
+        "oui": 0,
+        "id": 40740695224
+    },
+    "firmware_version": "01.01A01",
+    "user_capacity": {
+        "blocks": 1953525168,
+        "bytes": 1000204886016
+    },
+    "logical_block_size": 512,
+    "physical_block_size": 4096,
+    "rotation_rate": 7200,
+    "trim": {
+        "supported": false
+    },
+    "in_smartctl_database": true,
+    "ata_version": {
+        "string": "ACS-2, ACS-3 T13/2161-D revision 3b",
+        "major_value": 1022,
+        "minor_value": 31
+    },
+    "sata_version": {
+        "string": "SATA 3.1",
+        "value": 126
+    },
+    "interface_speed": {
+        "max": {
+            "sata_value": 14,
+            "string": "6.0 Gb/s",
+            "units_per_second": 60,
+            "bits_per_unit": 100000000
+        },
+        "current": {
+            "sata_value": 3,
+            "string": "6.0 Gb/s",
+            "units_per_second": 60,
+            "bits_per_unit": 100000000
+        }
+    },
+    "smart_support": {
+        "available": true,
+        "enabled": true
+    },
+    "read_lookahead": {
+        "enabled": true
+    },
+    "write_cache": {
+        "enabled": true
+    },
+    "ata_security": {
+        "state": 33,
+        "string": "Disabled, NOT FROZEN [SEC1]",
+        "enabled": false,
+        "frozen": false,
+        "master_password_id": 65534
+    },
+    "smart_status": {
+        "passed": true
+    },
+    "ata_smart_data": {
+        "offline_data_collection": {
+            "status": {
+                "value": 130,
+                "string": "was completed without error",
+                "passed": true
+            },
+            "completion_seconds": 11760
+        },
+        "self_test": {
+            "status": {
+                "value": 0,
+                "string": "completed without error",
+                "passed": true
+            },
+            "polling_minutes": {
+                "short": 2,
+                "extended": 122,
+                "conveyance": 5
+            }
+        },
+        "capabilities": {
+            "values": [
+                123,
+                3
+            ],
+            "exec_offline_immediate_supported": true,
+            "offline_is_aborted_upon_new_cmd": false,
+            "offline_surface_scan_supported": true,
+            "self_tests_supported": true,
+            "conveyance_self_test_supported": true,
+            "selective_self_test_supported": true,
+            "attribute_autosave_enabled": true,
+            "error_logging_supported": true,
+            "gp_logging_supported": true
+        }
+    },
+    "ata_sct_capabilities": {
+        "value": 12341,
+        "error_recovery_control_supported": false,
+        "feature_control_supported": true,
+        "data_table_supported": true
+    },
+    "ata_smart_attributes": {
+        "revision": 16,
+        "table": [
+            {
+                "id": 1,
+                "name": "Raw_Read_Error_Rate",
+                "value": 200,
+                "worst": 200,
+                "thresh": 51,
+                "when_failed": "",
+                "flags": {
+                    "value": 47,
+                    "string": "POSR-K ",
+                    "prefailure": true,
+                    "updated_online": true,
+                    "performance": true,
+                    "error_rate": true,
+                    "event_count": false,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            },
+            {
+                "id": 3,
+                "name": "Spin_Up_Time",
+                "value": 183,
+                "worst": 169,
+                "thresh": 21,
+                "when_failed": "",
+                "flags": {
+                    "value": 39,
+                    "string": "POS--K ",
+                    "prefailure": true,
+                    "updated_online": true,
+                    "performance": true,
+                    "error_rate": false,
+                    "event_count": false,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 1816,
+                    "string": "1816"
+                }
+            },
+            {
+                "id": 4,
+                "name": "Start_Stop_Count",
+                "value": 94,
+                "worst": 94,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 6076,
+                    "string": "6076"
+                }
+            },
+            {
+                "id": 5,
+                "name": "Reallocated_Sector_Ct",
+                "value": 200,
+                "worst": 200,
+                "thresh": 140,
+                "when_failed": "",
+                "flags": {
+                    "value": 51,
+                    "string": "PO--CK ",
+                    "prefailure": true,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            },
+            {
+                "id": 7,
+                "name": "Seek_Error_Rate",
+                "value": 200,
+                "worst": 200,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 46,
+                    "string": "-OSR-K ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": true,
+                    "error_rate": true,
+                    "event_count": false,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            },
+            {
+                "id": 9,
+                "name": "Power_On_Hours",
+                "value": 68,
+                "worst": 68,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 23629,
+                    "string": "23629"
+                }
+            },
+            {
+                "id": 10,
+                "name": "Spin_Retry_Count",
+                "value": 100,
+                "worst": 100,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            },
+            {
+                "id": 11,
+                "name": "Calibration_Retry_Count",
+                "value": 100,
+                "worst": 100,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            },
+            {
+                "id": 12,
+                "name": "Power_Cycle_Count",
+                "value": 95,
+                "worst": 95,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 5994,
+                    "string": "5994"
+                }
+            },
+            {
+                "id": 192,
+                "name": "Power-Off_Retract_Count",
+                "value": 200,
+                "worst": 200,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 213,
+                    "string": "213"
+                }
+            },
+            {
+                "id": 193,
+                "name": "Load_Cycle_Count",
+                "value": 198,
+                "worst": 198,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 6027,
+                    "string": "6027"
+                }
+            },
+            {
+                "id": 194,
+                "name": "Temperature_Celsius",
+                "value": 116,
+                "worst": 104,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 34,
+                    "string": "-O---K ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": false,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 27,
+                    "string": "27"
+                }
+            },
+            {
+                "id": 196,
+                "name": "Reallocated_Event_Count",
+                "value": 200,
+                "worst": 200,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            },
+            {
+                "id": 197,
+                "name": "Current_Pending_Sector",
+                "value": 200,
+                "worst": 200,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            },
+            {
+                "id": 198,
+                "name": "Offline_Uncorrectable",
+                "value": 200,
+                "worst": 200,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 48,
+                    "string": "----CK ",
+                    "prefailure": false,
+                    "updated_online": false,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            },
+            {
+                "id": 199,
+                "name": "UDMA_CRC_Error_Count",
+                "value": 200,
+                "worst": 200,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 50,
+                    "string": "-O--CK ",
+                    "prefailure": false,
+                    "updated_online": true,
+                    "performance": false,
+                    "error_rate": false,
+                    "event_count": true,
+                    "auto_keep": true
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            },
+            {
+                "id": 200,
+                "name": "Multi_Zone_Error_Rate",
+                "value": 200,
+                "worst": 200,
+                "thresh": 0,
+                "when_failed": "",
+                "flags": {
+                    "value": 8,
+                    "string": "---R-- ",
+                    "prefailure": false,
+                    "updated_online": false,
+                    "performance": false,
+                    "error_rate": true,
+                    "event_count": false,
+                    "auto_keep": false
+                },
+                "raw": {
+                    "value": 0,
+                    "string": "0"
+                }
+            }
+        ]
+    },
+    "spare_available": {
+        "current_percent": 100
+    },
+    "power_on_time": {
+        "hours": 23629
+    },
+    "power_cycle_count": 5994,
+    "temperature": {
+        "current": 27,
+        "power_cycle_min": 21,
+        "power_cycle_max": 27,
+        "lifetime_min": 10,
+        "lifetime_max": 39,
+        "op_limit_min": 0,
+        "op_limit_max": 60,
+        "limit_min": -41,
+        "limit_max": 85
+    },
+    "ata_log_directory": {
+        "gp_dir_version": 1,
+        "smart_dir_version": 1,
+        "smart_dir_multi_sector": true,
+        "table": [
+            {
+                "address": 0,
+                "name": "Log Directory",
+                "read": true,
+                "write": false,
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 1,
+                "name": "Summary SMART error log",
+                "read": true,
+                "write": false,
+                "smart_sectors": 1
+            },
+            {
+                "address": 2,
+                "name": "Comprehensive SMART error log",
+                "read": true,
+                "write": false,
+                "smart_sectors": 5
+            },
+            {
+                "address": 3,
+                "name": "Ext. Comprehensive SMART error log",
+                "read": true,
+                "write": false,
+                "gp_sectors": 6
+            },
+            {
+                "address": 6,
+                "name": "SMART self-test log",
+                "read": true,
+                "write": false,
+                "smart_sectors": 1
+            },
+            {
+                "address": 7,
+                "name": "Extended self-test log",
+                "read": true,
+                "write": false,
+                "gp_sectors": 1
+            },
+            {
+                "address": 9,
+                "name": "Selective self-test log",
+                "read": true,
+                "write": true,
+                "smart_sectors": 1
+            },
+            {
+                "address": 16,
+                "name": "NCQ Command Error log",
+                "read": true,
+                "write": false,
+                "gp_sectors": 1
+            },
+            {
+                "address": 17,
+                "name": "SATA Phy Event Counters log",
+                "read": true,
+                "write": false,
+                "gp_sectors": 1
+            },
+            {
+                "address": 128,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 129,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 130,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 131,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 132,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 133,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 134,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 135,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 136,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 137,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 138,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 139,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 140,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 141,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 142,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 143,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 144,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 145,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 146,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 147,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 148,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 149,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 150,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 151,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 152,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 153,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 154,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 155,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 156,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 157,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 158,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 159,
+                "name": "Host vendor specific log",
+                "read": true,
+                "write": true,
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 160,
+                "name": "Device vendor specific log",
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 161,
+                "name": "Device vendor specific log",
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 162,
+                "name": "Device vendor specific log",
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 163,
+                "name": "Device vendor specific log",
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 164,
+                "name": "Device vendor specific log",
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 165,
+                "name": "Device vendor specific log",
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 166,
+                "name": "Device vendor specific log",
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 167,
+                "name": "Device vendor specific log",
+                "gp_sectors": 16,
+                "smart_sectors": 16
+            },
+            {
+                "address": 168,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 169,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 170,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 171,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 172,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 173,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 174,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 175,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 176,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 177,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 178,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 179,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 180,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 181,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 182,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 183,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 189,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 192,
+                "name": "Device vendor specific log",
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 193,
+                "name": "Device vendor specific log",
+                "gp_sectors": 93
+            },
+            {
+                "address": 224,
+                "name": "SCT Command/Status",
+                "read": true,
+                "write": true,
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            },
+            {
+                "address": 225,
+                "name": "SCT Data Transfer",
+                "read": true,
+                "write": true,
+                "gp_sectors": 1,
+                "smart_sectors": 1
+            }
+        ]
+    },
+    "ata_smart_error_log": {
+        "extended": {
+            "revision": 1,
+            "sectors": 6,
+            "count": 0
+        }
+    },
+    "ata_smart_self_test_log": {
+        "extended": {
+            "revision": 1,
+            "sectors": 1,
+            "count": 0
+        }
+    },
+    "ata_smart_selective_self_test_log": {
+        "revision": 1,
+        "table": [
+            {
+                "lba_min": 0,
+                "lba_max": 0,
+                "status": {
+                    "value": 0,
+                    "string": "Not_testing"
+                }
+            },
+            {
+                "lba_min": 0,
+                "lba_max": 0,
+                "status": {
+                    "value": 0,
+                    "string": "Not_testing"
+                }
+            },
+            {
+                "lba_min": 0,
+                "lba_max": 0,
+                "status": {
+                    "value": 0,
+                    "string": "Not_testing"
+                }
+            },
+            {
+                "lba_min": 0,
+                "lba_max": 0,
+                "status": {
+                    "value": 0,
+                    "string": "Not_testing"
+                }
+            },
+            {
+                "lba_min": 0,
+                "lba_max": 0,
+                "status": {
+                    "value": 0,
+                    "string": "Not_testing"
+                }
+            }
+        ],
+        "flags": {
+            "value": 0,
+            "remainder_scan_enabled": false
+        },
+        "power_up_scan_resume_minutes": 0
+    },
+    "ata_sct_status": {
+        "format_version": 3,
+        "sct_version": 258,
+        "device_state": {
+            "value": 0,
+            "string": "Active"
+        },
+        "temperature": {
+            "current": 27,
+            "power_cycle_min": 21,
+            "power_cycle_max": 27,
+            "lifetime_min": 10,
+            "lifetime_max": 39,
+            "under_limit_count": 0,
+            "over_limit_count": 0
+        },
+        "vendor_specific": [
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+        ]
+    },
+    "ata_sct_temperature_history": {
+        "version": 2,
+        "sampling_period_minutes": 1,
+        "logging_interval_minutes": 1,
+        "temperature": {
+            "op_limit_min": 0,
+            "op_limit_max": 60,
+            "limit_min": -41,
+            "limit_max": 85
+        },
+        "size": 478,
+        "index": 84,
+        "table": [
+            22,
+            22,
+            22,
+            22,
+            22,
+            22,
+            22,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            null,
+            21,
+            21,
+            22,
+            22,
+            23,
+            23,
+            23,
+            23,
+            24,
+            24,
+            24,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            null,
+            25,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            null,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            27,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            26,
+            25,
+            25,
+            25,
+            25,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            22,
+            22,
+            22,
+            22,
+            22,
+            22,
+            22,
+            22,
+            22,
+            22
+        ]
+    },
+    "sata_phy_event_counters": {
+        "table": [
+            {
+                "id": 1,
+                "name": "Command failed due to ICRC error",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 2,
+                "name": "R_ERR response for data FIS",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 3,
+                "name": "R_ERR response for device-to-host data FIS",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 4,
+                "name": "R_ERR response for host-to-device data FIS",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 5,
+                "name": "R_ERR response for non-data FIS",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 6,
+                "name": "R_ERR response for device-to-host non-data FIS",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 7,
+                "name": "R_ERR response for host-to-device non-data FIS",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 8,
+                "name": "Device-to-host non-data FIS retries",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 9,
+                "name": "Transition from drive PhyRdy to drive PhyNRdy",
+                "size": 2,
+                "value": 2,
+                "overflow": false
+            },
+            {
+                "id": 10,
+                "name": "Device-to-host register FISes sent due to a COMRESET",
+                "size": 2,
+                "value": 7,
+                "overflow": false
+            },
+            {
+                "id": 11,
+                "name": "CRC errors within host-to-device FIS",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 15,
+                "name": "R_ERR response for host-to-device data FIS, CRC",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 18,
+                "name": "R_ERR response for host-to-device non-data FIS, CRC",
+                "size": 2,
+                "value": 0,
+                "overflow": false
+            },
+            {
+                "id": 32768,
+                "name": "Vendor specific",
+                "size": 4,
+                "value": 3858,
+                "overflow": false
+            }
+        ],
+        "reset": false
+    },
+    "seagate_farm_log": {
+        "supported": false
+    }
+}

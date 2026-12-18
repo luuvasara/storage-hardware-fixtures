@@ -51,8 +51,9 @@ Another system's files go into a directory of their own the same way, `platforms
 | `sata-hba-nvme` | chipset SATA, an encrypted SAS disk behind a SAS HBA, a btrfs pool of two NVMe drives, an unassigned NVMe drive, a zfs mirror, the USB flash drive |
 | `asustor-as6706t` | an Asustor AS6706T: six bays on an ASM1166, two NVMe drives |
 | `nvme-mini` | a small box with two NVMe drives and no SATA |
+| `synology-ds2415plus-dx1215` | a Synology DS2415+ with 12 SATA ports on three Marvell 88SE9215, and a DX1215 expansion unit behind four port multipliers on a Marvell 88SE9235; one drive in each unit |
 
-All four are example data, written by `tools/examples/<host>.php`; no server was captured for them. Their serials, UUIDs and WWNs are invented. All four run Unraid, so each has a `platforms/unraid/` directory.
+The first four are example data, written by `tools/examples/<host>.php`; no server was captured for them. Their serials, UUIDs and WWNs are invented. `synology-ds2415plus-dx1215` was captured from a running server with the capture tool below, which replaced its serials, WWNs, UUIDs, labels, DMI values and host name; its manifest counts what was replaced. All five run Unraid, so each has a `platforms/unraid/` directory.
 
 ## Use
 

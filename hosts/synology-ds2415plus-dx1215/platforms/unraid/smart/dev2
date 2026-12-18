@@ -1,0 +1,32 @@
+smartctl 7.5 2025-04-30 r5714 [x86_64-linux-6.18.64-Unraid] (local build)
+Copyright (C) 2002-25, Bruce Allen, Christian Franke, www.smartmontools.org
+
+=== START OF READ SMART DATA SECTION ===
+SMART Attributes Data Structure revision number: 10
+Vendor Specific SMART Attributes with Thresholds:
+ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE
+  1 Raw_Read_Error_Rate     0x000f   115   099   006    Pre-fail  Always       -       0/98030104
+  3 Spin_Up_Time            0x0003   098   097   000    Pre-fail  Always       -       0
+  4 Start_Stop_Count        0x0032   100   100   020    Old_age   Always       -       291
+  5 Reallocated_Sector_Ct   0x0033   100   100   010    Pre-fail  Always       -       0
+  7 Seek_Error_Rate         0x000f   081   060   030    Pre-fail  Always       -       1/130715966
+  9 Power_On_Hours          0x0032   059   059   000    Old_age   Always       -       36372
+ 10 Spin_Retry_Count        0x0013   100   100   097    Pre-fail  Always       -       0
+ 12 Power_Cycle_Count       0x0032   100   100   020    Old_age   Always       -       130
+183 Runtime_Bad_Block       0x0032   100   100   000    Old_age   Always       -       0
+184 End-to-End_Error        0x0032   100   100   099    Old_age   Always       -       0
+187 Reported_Uncorrect      0x0032   100   100   000    Old_age   Always       -       0
+188 Command_Timeout         0x0032   100   100   000    Old_age   Always       -       0 0 0
+189 High_Fly_Writes         0x003a   096   096   000    Old_age   Always       -       4
+190 Airflow_Temperature_Cel 0x0022   071   057   045    Old_age   Always       -       29 (Min/Max 20/29)
+191 G-Sense_Error_Rate      0x0032   100   100   000    Old_age   Always       -       0
+192 Power-Off_Retract_Count 0x0032   100   100   000    Old_age   Always       -       94
+193 Load_Cycle_Count        0x0032   012   012   000    Old_age   Always       -       176730
+194 Temperature_Celsius     0x0022   029   043   000    Old_age   Always       -       29 (0 11 0 0 0)
+197 Current_Pending_Sector  0x0012   100   100   000    Old_age   Always       -       0
+198 Offline_Uncorrectable   0x0010   100   100   000    Old_age   Offline      -       0
+199 UDMA_CRC_Error_Count    0x003e   200   200   000    Old_age   Always       -       0
+240 Head_Flying_Hours       0x0000   100   253   000    Old_age   Offline      -       35240h+51m+39.910s
+241 Total_LBAs_Written      0x0000   100   253   000    Old_age   Offline      -       13027318354
+242 Total_LBAs_Read         0x0000   100   253   000    Old_age   Offline      -       129225253321
+
