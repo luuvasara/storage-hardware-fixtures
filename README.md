@@ -94,7 +94,7 @@ What it anonymises, in every file and in every form a value is printed in (raw, 
 - the host name (the default names `Tower`, `localhost`, `truenas`, `openmediavault` and `pve` stay);
 - MAC addresses, which become `02:00:00:00:00:00`, and IPv4 addresses, which become `192.0.2.1`.
 
-Two values look like serials and stay, because they identify nothing: a value of one repeated byte (`01-01-01-01-01-01-01-01`, a vendor's fill value that every unit carries), and the serial of a USB root hub, which the kernel sets to the name of its host controller (`0000:00:14.0`), already part of every path below it.
+Two values look like serials and stay, because they identify nothing: a value of one repeated byte (`01-01-01-01-01-01-01-01`, a fill value, not a serial), and the serial of a USB root hub, which the kernel sets to the name of its host controller (`0000:00:14.0`), already part of every path below it.
 
 A label that is short or a common word (`disk`, `cache`, `data`) is replaced only where a label stands: the `label` and `partlabel` values in `lsblk.json`, the `ID_FS_LABEL`, `ID_PART_ENTRY_NAME`, `MD_NAME` and `MD_DEVNAME` lines in udev data, the `LABEL` and `PART_ENTRY_NAME` lines in `blkid.export`, and the `by-label`, `by-partlabel` and md (`/dev/md/<name>`, `md-name-<name>`) links. Everywhere else the same word is a field name or an ordinary value (`"type": "disk"`) and stays. The check afterwards looks for such a label in the same places.
 
