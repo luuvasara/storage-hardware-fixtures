@@ -622,7 +622,7 @@ def capture(o: dict, out: str) -> int:
         if len(v) < (3 if kind == 'serial' else 4) or JUNK.match(v):
             return
         h = None if text else hex_of(v)
-        # one byte repeated (01-01-01-01-01-01-01-01, ff...ff): a vendor's fill value, not identifying
+        # one byte repeated (01-01-01-01-01-01-01-01, ff...ff): a fill value, not a serial
         if h is not None and re.match(rb'^([0-9a-f]{2})\1+$', h):
             return
         if h is not None:

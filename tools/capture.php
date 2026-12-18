@@ -19,7 +19,7 @@
  * "host-example:<name>"; the host is the one that created the array; a name that is a label of its own gets that stand-in),
  * dmidecode's serials, UUIDs and asset tags (sysfs DMI serials are not read at all), MAC and IPv4 addresses. A value found in
  * any source is replaced in every file with the same stand-in. Not identifiers, so kept: a value of one repeated byte (a
- * vendor's fill value, 01-01-01-01-01-01-01-01) and a USB root hub's serial (the name of its host controller, "0000:00:14.0").
+ * fill value, 01-01-01-01-01-01-01-01) and a USB root hub's serial (the name of its host controller, "0000:00:14.0").
  * Afterwards each original value is searched for again, and every run of more than six separated hex bytes must be a
  * stand-in: one left anywhere = exit 3, and nothing is written. Review the result before sharing it; the manifest says what was
  * replaced. SOURCE_DATE_EPOCH, when set, gives the manifest's "written" date (UTC).
@@ -230,7 +230,7 @@ $add = function ($v, string $kind, bool $text = false, ?string $like = null, boo
   // a serial may be as short as three characters (shorter ones are not identifying); other values need four
   if (strlen($v) < ($kind === 'serial' ? 3 : 4) || preg_match('/^(0+|none|null|n\/a|unknown|default string|to be filled by o\.e\.m\.|unraid|not specified|not settable|not present|not applicable|(system|base board|chassis) serial number|0123456789|123456789)$/i', $v)) return;
   $h = $text ? null : $hexOf($v);
-  // one byte repeated (01-01-01-01-01-01-01-01, ff...ff) is a vendor's fill value, the same on every unit: not identifying, and
+  // one byte repeated (01-01-01-01-01-01-01-01, ff...ff) is a fill value, not a serial, and
   // replacing it would rewrite every run of that byte in hex content
   if ($h !== null && preg_match('/^([0-9a-f]{2})\1+$/', $h)) return;
   if ($h !== null) { $secrets["h:$h"] = ['v' => $v, 'shape' => 'hex', 'kind' => $kind, 'h' => $h]; return; }

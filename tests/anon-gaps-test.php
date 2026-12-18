@@ -3,7 +3,7 @@
  * tests/anon-gaps-test.php - identifiers a real NAS showed that the anonymisation of tools/capture.php and tools/capture.py
  * did not handle, each planted alone into a fresh copy of hosts/sata-hba-nvme (all values here are invented):
  *   dsn      a PCI Device Serial Number (sysfs serial_number, 8 dash-separated bytes): replaced in the same format, whole
- *   fill     a serial_number of one repeated byte (01-01-...): a vendor's fill value, kept as it is
+ *   fill     a serial_number of one repeated byte (01-01-...): a fill value, kept as it is
  *   roothub  a USB root hub whose serial is its controller's name (0000:00:14.0): kept, and the capture does not refuse;
  *            the USB stick below it keeps having its own serial replaced
  *   md       an md member: udev ID_FS_LABEL(_ENC), MD_NAME, MD_UUID, MD_DEV_UUID, lsblk label/fstype, blkid LABEL/TYPE;
