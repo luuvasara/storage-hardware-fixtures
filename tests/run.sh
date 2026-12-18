@@ -30,6 +30,7 @@ bash tests/capture-same-test.sh || fail=1
 bash tests/schema-test.sh || fail=1
 bash tests/vendor-guard-test.sh || fail=1
 for C in php py; do HWFX_CAPTURE=$C php tests/capture-edge-test.php || fail=1; done
+for C in php py; do HWFX_CAPTURE=$C php tests/anon-gaps-test.php || fail=1; done
 php tests/hostgen-test.php || fail=1
 # vendoring: a copy equals the commit (hash list and upstream), a changed file and an added file are found
 if git diff --quiet HEAD && [ -z "$(git status --porcelain -- lib hosts schema LICENSE README.md)" ]; then

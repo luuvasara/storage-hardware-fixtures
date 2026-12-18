@@ -14,18 +14,22 @@
  *   smartctl/<dev>.json  smartctl --json=o -x -n standby (only with --smart; drives in standby are skipped, never woken)
  *   blkid.export     blkid -p -o export (only with --probe: it READS every device, which spins up sleeping drives)
  *   platforms/unraid/  /var/local/emhttp/disks.ini, devs.ini and smart/* when present (Unraid's own state files)
- * Then it anonymises every file the same way: drive serials, WWNs, file system / partition / table UUIDs, the host name,
- * dmidecode's serials, UUIDs and asset tags (sysfs DMI serials are not read at all), MAC and IPv4 addresses. A value found
- * in any source is replaced in every file with the same stand-in. Afterwards each original value is searched for again:
- * one left anywhere = exit 3, and nothing is written. Review the result before sharing it; the manifest says what was
+ * Then it anonymises every file the same way: drive serials, PCI Device Serial Numbers (sysfs serial_number), WWNs, file
+ * system / partition / table / md UUIDs, the host name, the host part of md array names ("<host>:<name>" becomes
+ * "host-example:<name>"; the host is the one that created the array; a name that is a label of its own gets that stand-in),
+ * dmidecode's serials, UUIDs and asset tags (sysfs DMI serials are not read at all), MAC and IPv4 addresses. A value found in
+ * any source is replaced in every file with the same stand-in. Not identifiers, so kept: a value of one repeated byte (a
+ * vendor's fill value, 01-01-01-01-01-01-01-01) and a USB root hub's serial (the name of its host controller, "0000:00:14.0").
+ * Afterwards each original value is searched for again, and every run of more than six separated hex bytes must be a
+ * stand-in: one left anywhere = exit 3, and nothing is written. Review the result before sharing it; the manifest says what was
  * replaced. SOURCE_DATE_EPOCH, when set, gives the manifest's "written" date (UTC).
  * --root DIR reads DIR/sys, DIR/dev, DIR/var instead of / (to re-capture a fixture tree); --no-commands runs no command;
  * --keep-ids skips anonymisation (only for tests on trees that hold no real data); --from DIR takes lsblk.json, lspci.txt,
  * blkid.export, dmidecode.txt, smartctl/*.json and nvme/*.id-ctrl.json from DIR instead of running the commands (implies
  * --no-commands).
  * Short or generic LABELS (disk, cache, data ...) are replaced and searched for only where a label stands - the label / partlabel
- * values of lsblk.json, udev ID_FS_LABEL / ID_PART_ENTRY_NAME lines, blkid LABEL / PART_ENTRY_NAME lines, by-label / by-partlabel
- * links - because the same word elsewhere is a field name or value ("type": "disk"). Other short or generic values are whole tokens.
+ * values of lsblk.json, udev ID_FS_LABEL / ID_PART_ENTRY_NAME / MD_NAME / MD_DEVNAME lines, blkid LABEL / PART_ENTRY_NAME lines,
+ * by-label / by-partlabel / md links - because the same word elsewhere is a field name or value ("type": "disk"). Other short or generic values are whole tokens.
  * File names and manifest entries are checked too; a JSON report that does not decode, or a pattern that fails, is exit 3.
  * Needs PHP 7.4+ (proc_open with an argument list). Writes only OUT-DIR. */
 
@@ -221,13 +225,18 @@ $hexOf = function (string $v): ?string {   // canonical hex of an identifier wri
   $x = preg_replace('/[\s:\-]/', '', $x);
   return preg_match('/^[0-9a-f]{8,32}$/', $x) && !preg_match('/^0+$/', $x) ? $x : null;
 };
-$add = function ($v, string $kind, bool $text = false, ?string $like = null) use (&$secrets, $hexOf) {   // $like: share that value's stand-in
+$add = function ($v, string $kind, bool $text = false, ?string $like = null, bool $md = false) use (&$secrets, $hexOf) {   // $like: share that value's stand-in
   $v = trim((string)$v);
   // a serial may be as short as three characters (shorter ones are not identifying); other values need four
   if (strlen($v) < ($kind === 'serial' ? 3 : 4) || preg_match('/^(0+|none|null|n\/a|unknown|default string|to be filled by o\.e\.m\.|unraid|not specified|not settable|not present|not applicable|(system|base board|chassis) serial number|0123456789|123456789)$/i', $v)) return;
   $h = $text ? null : $hexOf($v);
-  if ($h !== null) $secrets["h:$h"] = ['v' => $v, 'shape' => 'hex', 'kind' => $kind, 'h' => $h];
-  else $secrets['t:' . strtolower($v)] = ['v' => $v, 'shape' => 'text', 'kind' => $kind] + ($like !== null ? ['like' => $like] : []);
+  // one byte repeated (01-01-01-01-01-01-01-01, ff...ff) is a vendor's fill value, the same on every unit: not identifying, and
+  // replacing it would rewrite every run of that byte in hex content
+  if ($h !== null && preg_match('/^([0-9a-f]{2})\1+$/', $h)) return;
+  if ($h !== null) { $secrets["h:$h"] = ['v' => $v, 'shape' => 'hex', 'kind' => $kind, 'h' => $h]; return; }
+  // $md: an md array name "<host>:<name>" (the host that CREATED the array, which need not be this one); once seen as one, it stays one
+  $k = 't:' . strtolower($v);
+  $secrets[$k] = ['v' => $v, 'shape' => 'text', 'kind' => $kind] + ($like !== null ? ['like' => $like] : []) + ($md || !empty($secrets[$k]['md']) ? ['md' => true] : []);
 };
 $addAllHex = function (string $s, string $kind) use ($add) {   // every UUID and every long hex run inside a longer string
   preg_match_all('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<![0-9a-z])(?:0x)?[0-9a-f]{12,32}(?![0-9a-z])/i', $s, $m);
@@ -236,12 +245,16 @@ $addAllHex = function (string $s, string $kind) use ($add) {   // every UUID and
 // sysfs: recorded and unrecorded identifying attributes of every recorded device
 const CAP_ID_ATTRS = ['serial' => 'serial', 'wwid' => 'wwn', 'wwn' => 'wwn', 'sas_address' => 'wwn', 'port_name' => 'wwn', 'node_name' => 'wwn',
   'nguid' => 'wwn', 'eui' => 'wwn', 'uuid' => 'uuid', 'hostid' => 'nvme', 'hostnqn' => 'nvme', 'subsysnqn' => 'nvme', 'dm/uuid' => 'uuid',
-  'vpd_pg80' => 'serial'];   // SATA and SAS drives have no "serial" attribute: the kernel gives the serial in VPD page 0x80
+  'vpd_pg80' => 'serial',   // SATA and SAS drives have no "serial" attribute: the kernel gives the serial in VPD page 0x80
+  'serial_number' => 'serial'];   // PCI functions with the Device Serial Number capability: 8 bytes as "ab-cd-...", readable by root only
 foreach ($devs as $p => $d) foreach (CAP_ID_ATTRS as $a => $kind) {
   $v = $d['A'][$a] ?? @file_get_contents("$S$p/$a", false, null, 0, 4096);
   if ($v === false || trim($v) === '') continue;
   $v = trim($v);
-  if ($a === 'serial') { $add($v, 'serial', true); continue; }
+  // a USB root hub's serial is the name of its host controller (the kernel's rh_string() gives hcd->self.bus_name, the
+  // controller's device name, "0000:00:14.0"), which is its parent here and part of every path below it: not an identifier
+  if ($a === 'serial') { if ($v !== basename(dirname($p))) $add($v, 'serial', true); continue; }
+  if ($a === 'serial_number') { $add($v, 'serial'); continue; }   // hex: every printed form of it is replaced, the dashed one too
   if ($a === 'vpd_pg80') {   // binary: page code 0x80, 2-byte length, the serial (blanks and NULs around it)
     $raw = $d['A'][$a] ?? @file_get_contents("$S$p/$a", false, null, 0, 4096);
     if (strlen($raw) > 4 && ord($raw[1]) === 0x80) $add(trim(substr($raw, 4, unpack('n', substr($raw, 2, 2))[1]), " \0"), 'serial', true);
@@ -255,13 +268,18 @@ foreach ($devs as $p => $d) foreach (CAP_ID_ATTRS as $a => $kind) {
 // udev properties (E: lines; DEVLINKS and ID_SERIAL are composites of these, checked in step 2)
 $udevDecode = function (string $v): string { return preg_replace_callback('/\\\\x([0-9a-f]{2})/i', function ($m) { return chr(hexdec($m[1])); }, $v); };
 foreach ($devs as $d) foreach ($d['E'] as $k => $v) {
+  // the file system label of an md member is the array's name, "<host>:<name>" (mdadm(8), --homehost)
+  $md = ($d['E']['ID_FS_TYPE'] ?? '') === 'linux_raid_member' && strpos($k, 'ID_FS_LABEL') === 0;
   // the plain form (blanks as "_", characters udev cannot keep dropped) is a secret too, with the stand-in of the decoded _ENC value
-  if (preg_match('/^ID_(FS_LABEL|PART_ENTRY_NAME)$/', $k) && isset($d['E']["{$k}_ENC"])) { $add($v, 'label', true, $udevDecode($d['E']["{$k}_ENC"])); continue; }
+  if (preg_match('/^ID_(FS_LABEL|PART_ENTRY_NAME)$/', $k) && isset($d['E']["{$k}_ENC"])) { $add($v, 'label', true, $udevDecode($d['E']["{$k}_ENC"]), $md); continue; }
   if (preg_match('/_ENC$/', $k)) $v = $udevDecode($v);
   if (preg_match('/^ID_(SERIAL_SHORT|SCSI_SERIAL|NVME_SERIAL)$/', $k)) $add($v, 'serial', true);
   elseif (preg_match('/^ID_(WWN|WWN_WITH_EXTENSION|WWN_VENDOR_EXTENSION|SAS_ADDRESS|NVME_EUI64|NVME_NGUID)$/', $k)) $add($v, 'wwn');
-  elseif (preg_match('/^ID_(FS_UUID|FS_UUID_ENC|FS_UUID_SUB|FS_UUID_SUB_ENC|PART_TABLE_UUID|PART_ENTRY_UUID|NVME_UUID)$/', $k)) $add($v, 'uuid');
-  elseif (preg_match('/^ID_(FS_LABEL|FS_LABEL_ENC|PART_ENTRY_NAME|PART_ENTRY_NAME_ENC)$/', $k)) $add($v, 'label', true);
+  elseif (preg_match('/^(ID_(FS_UUID|FS_UUID_ENC|FS_UUID_SUB|FS_UUID_SUB_ENC|PART_TABLE_UUID|PART_ENTRY_UUID|NVME_UUID)|MD_UUID|MD_DEV_UUID)$/', $k)) $add($v, 'uuid');
+  elseif (preg_match('/^ID_(FS_LABEL|FS_LABEL_ENC|PART_ENTRY_NAME|PART_ENTRY_NAME_ENC)$/', $k)) $add($v, 'label', true, null, $md);
+  // md arrays and their members (mdadm --examine/--detail --export): MD_NAME is "<host>:<name>" (or a bare name), MD_DEVNAME the
+  // name under /dev/md/; both are labels, an md name where they hold a host part
+  elseif (preg_match('/^MD_(NAME|DEVNAME)$/', $k)) $add($v, 'label', true, null, strpos($v, ':') !== false);
   elseif (preg_match('/^(ID_PATH|ID_PATH_TAG)$/', $k) && preg_match_all('/(?:sas|fc|wwn)-(?:0x)?([0-9a-f]{12,16})/i', $v, $m)) foreach ($m[1] as $x) $add($x, 'wwn');
 }
 // lsblk
@@ -270,17 +288,18 @@ $walk = function ($list) use (&$walk, $add, $addAllHex) {
     if (isset($b['serial'])) $add($b['serial'], 'serial', true);
     if (isset($b['wwn'])) $add($b['wwn'], 'wwn');
     foreach (['uuid', 'ptuuid', 'partuuid'] as $k) if (isset($b[$k])) $add($b[$k], 'uuid');
-    foreach (['label', 'partlabel'] as $k) if (isset($b[$k])) $add($b[$k], 'label', true);
+    foreach (['label', 'partlabel'] as $k) if (isset($b[$k])) $add($b[$k], 'label', true, null, $k === 'label' && ($b['fstype'] ?? '') === 'linux_raid_member');
     foreach (['id', 'id-link'] as $k) if (isset($b[$k])) $addAllHex((string)$b[$k], 'wwn');
     $walk($b['children'] ?? []);
   }
 };
 $walk(json_decode($files['lsblk.json'][0] ?? '', true)['blockdevices'] ?? []);
 // blkid export
-foreach (explode("\n", $files['blkid.export'][0] ?? '') as $line) {
+// one record per device, separated by a blank line; its LABEL comes before its TYPE
+foreach (preg_split('/\n\s*\n/', $files['blkid.export'][0] ?? '') as $rec) foreach (explode("\n", $rec) as $line) {
   if (!preg_match('/^([A-Z_]+)=(.*)$/', $line, $m)) continue;
   if (preg_match('/^(UUID|UUID_SUB|PTUUID|PART_ENTRY_UUID)$/', $m[1])) $add($m[2], 'uuid');
-  elseif (preg_match('/^(LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)$/', $m[1])) $add(preg_replace('/\\\\(.)/s', '$1', $m[2]), 'label', true);
+  elseif (preg_match('/^(LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)$/', $m[1])) $add(preg_replace('/\\\\(.)/s', '$1', $m[2]), 'label', true, null, $m[1] === 'LABEL' && preg_match('/^TYPE=linux_raid_member$/m', $rec));
 }
 // smartctl: JSON fields, number objects, and the same values in the text lines (smartctl.output, Unraid's smart files)
 $smartText = function (string $t) use ($add) {
@@ -335,7 +354,7 @@ $skip = array_filter(explode(',', (string)getenv('HWFX_CAPTURE_SKIP_REDACT')));
 $forms = function (string $h): array {
   $f = [$h, '0x' . $h, implode(':', str_split($h, 2)), implode(' ', str_split($h, 2)), implode('-', str_split($h, 2))];
   if (strlen($h) === 16) { $f[] = $h[0] . ' ' . substr($h, 1, 6) . ' ' . substr($h, 7); $f[] = substr($h, 0, 6) . ' ' . substr($h, 6); }
-  if (strlen($h) === 32) $f[] = substr($h, 0, 8) . '-' . substr($h, 8, 4) . '-' . substr($h, 12, 4) . '-' . substr($h, 16, 4) . '-' . substr($h, 20);
+  if (strlen($h) === 32) { $f[] = substr($h, 0, 8) . '-' . substr($h, 8, 4) . '-' . substr($h, 12, 4) . '-' . substr($h, 16, 4) . '-' . substr($h, 20); $f[] = implode(':', str_split($h, 8)); }   // UUID; mdadm's 8:8:8:8
   if (strlen($h) === 8) $f[] = substr($h, 0, 4) . '-' . substr($h, 4);
   $all = [];
   foreach ($f as $x) { $all[] = $x; $all[] = strtoupper($x); if (strpos($x, '0x') === 0) $all[] = '0x' . strtoupper(substr($x, 2)); }
@@ -373,6 +392,11 @@ $isException = function (string $v) use ($normText, $charLen, $models): bool {
   foreach ($models as $m) if ($m !== '' && strpos($m, $n) !== false) return true;
   return false;
 };
+// the stand-in of a text identifier: the placeholder host, "label" + 6 hex, or "EX" + hex of about its length
+$textStandIn = function (array $s) {
+  $seed = hash('sha256', "hwfx|{$s['kind']}|" . strtolower($s['like'] ?? $s['v']));
+  return $s['kind'] === 'hostname' ? 'host-example' : ($s['kind'] === 'label' ? 'label' . substr($seed, 0, 6) : 'EX' . strtoupper(substr($seed, 0, max(4, min(12, strlen($s['v']) - 2)))));
+};
 foreach ($secrets as $key => $s) {
   if (in_array($s['kind'], $skip, true)) continue;
   $seed = hash('sha256', "hwfx|{$s['kind']}|" . strtolower($s['like'] ?? $s['v']));
@@ -384,7 +408,14 @@ foreach ($secrets as $key => $s) {
     $fh = $forms($h); $fn = $forms($n);
     foreach ($fh as $i => $x) $hexMap[$x] = $fn[$i];
   } else {
-    $sv = $s['kind'] === 'hostname' ? 'host-example' : ($s['kind'] === 'label' ? 'label' . substr($seed, 0, 6) : 'EX' . strtoupper(substr($seed, 0, max(4, min(12, strlen($s['v']) - 2)))));
+    $sv = $textStandIn($s);
+    // an md array name "<host>:<name>": the host part becomes the stand-in host; the name part is kept ("0", "vol1"), unless the
+    // name is an identifier of its own (a label, a partition name, an assembled array's MD_DEVNAME): then it is that one's stand-in,
+    // the same in every place the name stands
+    if (!empty($s['md']) && ($c = strpos($s['v'], ':')) !== false && $c > 0) {
+      $ns = $secrets['t:' . strtolower(substr($s['v'], $c + 1))] ?? null;
+      $sv = 'host-example:' . ($ns !== null && empty($ns['md']) && !in_array($ns['kind'], $skip, true) ? $textStandIn($ns) : substr($s['v'], $c + 1));
+    }
     // a form that does not exist ("" : json_encode refuses a value that is not UTF-8) is not searched for
     foreach ($textForms($s['v']) as $i => $form) if ($form !== '' && ($i === 0 || !in_array('encodings', $skip, true))) $textMap[$form] = $textForms($sv)[$i];
     if ($isException($s['v']) || in_array('token-only', $skip, true)) $exceptions[$s['v']] = $s['kind'];
@@ -402,14 +433,18 @@ $tokReL = $textTokL ? '/(?<![A-Za-z0-9])(' . implode('|', array_map(function ($x
 $lcMap = function (array $m) { $o = []; foreach ($m as $k => $v) $o[strtolower($k)] = $v; return $o; };
 $textSubLc = $lcMap($textSub); $textTokLc = $lcMap($textTok); $textTokLLc = $lcMap($textTokL);
 /* A short or generic LABEL ("disk", "label", "cache") is replaced, and searched for, only where a label stands: the value of a
- * label or partlabel field of lsblk's JSON, udev's ID_FS_LABEL / ID_PART_ENTRY_NAME lines (and their _ENC forms), blkid's LABEL /
- * LABEL_FATBOOT / PART_ENTRY_NAME lines and the by-label / by-partlabel device links. Anywhere else the same word is a field name or
+ * label or partlabel field of lsblk's JSON, udev's ID_FS_LABEL / ID_PART_ENTRY_NAME lines (and their _ENC forms) and MD_NAME /
+ * MD_DEVNAME lines, blkid's LABEL / LABEL_FATBOOT / PART_ENTRY_NAME lines, the by-label / by-partlabel device links and the md links
+ * (/dev/md/<name>, by-id/md-name-<name>). Anywhere else the same word is a field name or
  * an ordinary value (lsblk's "type": "disk") and replacing it would corrupt the file. Group 2 of each pattern is the value. */
-const CAP_LABEL_FIELDS = ['/("(?:label|partlabel)"\s*:\s*")((?:[^"\\\\]|\\\\.)*)(")/', '/^(E: ID_(?:FS_LABEL|PART_ENTRY_NAME)(?:_ENC)?=)(.*)()$/m',
-  '/^((?:LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)=)(.*)()$/m', '#(/by-(?:part)?label/)(\\S*)()#'];
+const CAP_LABEL_FIELDS = ['/("(?:label|partlabel)"\s*:\s*")((?:[^"\\\\]|\\\\.)*)(")/', '/^(E: (?:ID_(?:FS_LABEL|PART_ENTRY_NAME)(?:_ENC)?|MD_NAME|MD_DEVNAME)=)(.*)()$/m',
+  '/^((?:LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)=)(.*)()$/m', '#(/by-(?:part)?label/)(\\S*)()#', '#(md-name-|/dev/md/|^S: md/)(\\S*)()#m'];
 // a failed pattern (too large, backtrack limit) must never become an empty or half replaced file
 $must = function ($r) { if ($r === null) { fwrite(STDERR, "a pattern failed (too many identifiers for one regular expression?); nothing written\n"); exit(3); } return $r; };
-$macRe = '/\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/i';
+/* a MAC is exactly six bytes: never six bytes of a longer run (a PCI Device Serial Number "ab-cd-ef-01-23-45-67-89", replaced
+ * above by its own stand-in, would lose it); a longer run that is not a stand-in is refused below */
+$macRe = '/(?<!\b[0-9a-f]{2}[:-])\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b(?![:-][0-9a-f]{2}\b)/i';
+$longHexRe = '/\b(?:[0-9a-f]{2}[:-]){6,}[0-9a-f]{2}\b/i';
 $ipRe = '/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/';
 $rewriteSmart = function ($j) use (&$rewriteSmart, $standIn) {   // the number objects, from the stand-in hex
   if (!is_array($j)) return $j;
@@ -457,6 +492,9 @@ if ($o['anon']) foreach ($files as $f => [$t, $e]) {
     if ($hit) $left[] = "$f: a {$s['kind']} identifier";
   }
   if (preg_match($macRe, str_replace('02:00:00:00:00:00', '', $t))) $left[] = "$f: a MAC address";
+  // more than six separated bytes: one of the stand-ins, or a fill value (one byte repeated), or an identifier no rule collected
+  if (preg_match_all($longHexRe, $t, $lh)) foreach ($lh[0] as $x) { $x = strtolower(preg_replace('/[:-]/', '', $x));
+    if (!in_array($x, $standIn, true) && !preg_match('/^([0-9a-f]{2})\1+$/', $x)) $left[] = "$f: a run of more than six hex bytes that no rule replaced"; }
 }
 /* the names of the files and their manifest entries (device, command, mount) are published too: an identifier in one of them (a file named
  * after a serial) is as much a leak as one in a file (short and generic values are left out: they are whole-token words, not names) */

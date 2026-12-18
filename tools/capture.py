@@ -9,8 +9,8 @@ tools/capture.php, step for step, for hosts that have Python 3 and no PHP: on th
 and README.md; the options are the same. Python 3.6+, standard library only.
 
 Short or generic LABELS (disk, cache, data ...) are replaced and searched for only where a label stands: the label / partlabel
-values of lsblk.json, udev ID_FS_LABEL / ID_PART_ENTRY_NAME lines, blkid LABEL / PART_ENTRY_NAME lines, by-label / by-partlabel
-links; the same word elsewhere is a field name or value ("type": "disk"). File names and manifest entries are checked too; a JSON
+values of lsblk.json, udev ID_FS_LABEL / ID_PART_ENTRY_NAME / MD_NAME / MD_DEVNAME lines, blkid LABEL / PART_ENTRY_NAME lines,
+by-label / by-partlabel / md links; the same word elsewhere is a field name or value ("type": "disk"). File names and manifest entries are checked too; a JSON
 report that does not decode is exit 3.
 
 Content is handled as bytes and every pattern is a bytes pattern, as PHP's PCRE works on bytes; where PHP has a quirk
@@ -616,19 +616,26 @@ def capture(o: dict, out: str) -> int:
 
     JUNK = re.compile(rb'^(0+|none|null|n/a|unknown|default string|to be filled by o\.e\.m\.|unraid|not specified|not settable|not present|not applicable|(system|base board|chassis) serial number|0123456789|123456789)$', re.I)
 
-    def add(v, kind: str, text: bool = False, like=None) -> None:
+    def add(v, kind: str, text: bool = False, like=None, md: bool = False) -> None:
         v = php_str(v).strip(WS)
         # a serial may be as short as three characters (shorter ones are not identifying); other values need four
         if len(v) < (3 if kind == 'serial' else 4) or JUNK.match(v):
             return
         h = None if text else hex_of(v)
+        # one byte repeated (01-01-01-01-01-01-01-01, ff...ff): a vendor's fill value, not identifying
+        if h is not None and re.match(rb'^([0-9a-f]{2})\1+$', h):
+            return
         if h is not None:
             secrets[b'h:' + h] = {'v': v, 'shape': 'hex', 'kind': kind, 'h': h}
         else:
+            k = b't:' + v.lower()
             s = {'v': v, 'shape': 'text', 'kind': kind}
             if like is not None:
                 s['like'] = like
-            secrets[b't:' + v.lower()] = s
+            # an md array name "<host>:<name>" (the host that CREATED the array); once seen as one, it stays one
+            if md or secrets.get(k, {}).get('md'):
+                s['md'] = True
+            secrets[k] = s
 
     def add_all_hex(s: bytes, kind: str) -> None:
         for m in re.finditer(rb'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<![0-9a-z])(?:0x)?[0-9a-f]{12,32}(?![0-9a-z])', s, re.I):
@@ -636,7 +643,7 @@ def capture(o: dict, out: str) -> int:
 
     ID_ATTRS = [('serial', 'serial'), ('wwid', 'wwn'), ('wwn', 'wwn'), ('sas_address', 'wwn'), ('port_name', 'wwn'), ('node_name', 'wwn'),
                 ('nguid', 'wwn'), ('eui', 'wwn'), ('uuid', 'uuid'), ('hostid', 'nvme'), ('hostnqn', 'nvme'), ('subsysnqn', 'nvme'), ('dm/uuid', 'uuid'),
-                ('vpd_pg80', 'serial')]
+                ('vpd_pg80', 'serial'), ('serial_number', 'serial')]   # serial_number: PCI Device Serial Number capability, "ab-cd-..." (root only)
     for p, d in devs.items():
         for a, kind in ID_ATTRS:
             v = d['A'].get(a)
@@ -646,7 +653,12 @@ def capture(o: dict, out: str) -> int:
                 continue
             v = v.strip(WS)
             if a == 'serial':
-                add(v, 'serial', True)
+                # a USB root hub's serial is its host controller's name (kernel rh_string(): hcd->self.bus_name), its parent here
+                if v != os.fsencode(os.path.basename(os.path.dirname(p))):
+                    add(v, 'serial', True)
+                continue
+            if a == 'serial_number':
+                add(v, 'serial')
                 continue
             if a == 'vpd_pg80':
                 raw = d['A'].get(a)
@@ -672,8 +684,10 @@ def capture(o: dict, out: str) -> int:
 
     for d in devs.values():
         for k, v in d['E'].items():
+            # the file system label of an md member is the array's name, "<host>:<name>" (mdadm(8), --homehost)
+            md = d['E'].get('ID_FS_TYPE') == b'linux_raid_member' and k.startswith('ID_FS_LABEL')
             if re.match(r'^ID_(FS_LABEL|PART_ENTRY_NAME)$', k) and d['E'].get(k + '_ENC') is not None:
-                add(v, 'label', True, udev_decode(d['E'][k + '_ENC']))
+                add(v, 'label', True, udev_decode(d['E'][k + '_ENC']), md)
                 continue
             if re.search(r'_ENC$', k):
                 v = udev_decode(v)
@@ -681,10 +695,12 @@ def capture(o: dict, out: str) -> int:
                 add(v, 'serial', True)
             elif re.match(r'^ID_(WWN|WWN_WITH_EXTENSION|WWN_VENDOR_EXTENSION|SAS_ADDRESS|NVME_EUI64|NVME_NGUID)$', k):
                 add(v, 'wwn')
-            elif re.match(r'^ID_(FS_UUID|FS_UUID_ENC|FS_UUID_SUB|FS_UUID_SUB_ENC|PART_TABLE_UUID|PART_ENTRY_UUID|NVME_UUID)$', k):
+            elif re.match(r'^(ID_(FS_UUID|FS_UUID_ENC|FS_UUID_SUB|FS_UUID_SUB_ENC|PART_TABLE_UUID|PART_ENTRY_UUID|NVME_UUID)|MD_UUID|MD_DEV_UUID)$', k):
                 add(v, 'uuid')
             elif re.match(r'^ID_(FS_LABEL|FS_LABEL_ENC|PART_ENTRY_NAME|PART_ENTRY_NAME_ENC)$', k):
-                add(v, 'label', True)
+                add(v, 'label', True, None, md)
+            elif re.match(r'^MD_(NAME|DEVNAME)$', k):   # md arrays and members: labels, an md name where they hold a host part
+                add(v, 'label', True, None, b':' in v)
             elif re.match(r'^(ID_PATH|ID_PATH_TAG)$', k):
                 for m in re.finditer(rb'(?:sas|fc|wwn)-(?:0x)?([0-9a-f]{12,16})', v, re.I):
                     add(m.group(1), 'wwn')
@@ -704,21 +720,24 @@ def capture(o: dict, out: str) -> int:
                     add(b[k], 'uuid')
             for k in ('label', 'partlabel'):
                 if isset(b, k):
-                    add(b[k], 'label', True)
+                    add(b[k], 'label', True, None, k == 'label' and php_str(b.get('fstype')) == b'linux_raid_member')
             for k in ('id', 'id-link'):
                 if isset(b, k):
                     add_all_hex(php_str(b[k]), 'wwn')
             walk(b.get('children'))
     lj = json_decode(files['lsblk.json'][0]) if 'lsblk.json' in files else None
     walk(lj.get('blockdevices') if isinstance(lj, PArr) else None)
-    for line in (files['blkid.export'][0] if 'blkid.export' in files else b'').split(b'\n'):
-        m = re.match(rb'^([A-Z_]+)=(.*)$', line)
-        if not m:
-            continue
-        if re.match(rb'^(UUID|UUID_SUB|PTUUID|PART_ENTRY_UUID)$', m.group(1)):
-            add(m.group(2), 'uuid')
-        elif re.match(rb'^(LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)$', m.group(1)):
-            add(re.sub(rb'\\(.)', rb'\1', m.group(2), flags=re.S), 'label', True)
+    # one record per device, separated by a blank line; its LABEL comes before its TYPE
+    for rec in re.split(rb'\n\s*\n', files['blkid.export'][0] if 'blkid.export' in files else b''):
+        rmd = re.search(rb'^TYPE=linux_raid_member$', rec, re.M) is not None
+        for line in rec.split(b'\n'):
+            m = re.match(rb'^([A-Z_]+)=(.*)$', line)
+            if not m:
+                continue
+            if re.match(rb'^(UUID|UUID_SUB|PTUUID|PART_ENTRY_UUID)$', m.group(1)):
+                add(m.group(2), 'uuid')
+            elif re.match(rb'^(LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)$', m.group(1)):
+                add(re.sub(rb'\\(.)', rb'\1', m.group(2), flags=re.S), 'label', True, None, m.group(1) == b'LABEL' and rmd)
 
     SMART_RES = [(rb'Serial [Nn]umber:\s*(\S+)', 0, 'serial', True), (rb'LU WWN Device Id:\s*([0-9a-f]+ [0-9a-f]+ [0-9a-f]+)', re.I, 'wwn', False),
                  (rb'Logical Unit id:\s*(\S+)', re.I, 'wwn', False), (rb'IEEE EUI-64:\s*([0-9a-f]+ [0-9a-f]+)', re.I, 'wwn', False), (rb'NGUID:\s*(\S+)', re.I, 'wwn', False),
@@ -806,8 +825,8 @@ def capture(o: dict, out: str) -> int:
         f = [h, b'0x' + h, b':'.join(pairs), b' '.join(pairs), b'-'.join(pairs)]
         if len(h) == 16:
             f += [h[0:1] + b' ' + h[1:7] + b' ' + h[7:], h[0:6] + b' ' + h[6:]]
-        if len(h) == 32:
-            f.append(h[0:8] + b'-' + h[8:12] + b'-' + h[12:16] + b'-' + h[16:20] + b'-' + h[20:])
+        if len(h) == 32:   # UUID; mdadm's 8:8:8:8
+            f += [h[0:8] + b'-' + h[8:12] + b'-' + h[12:16] + b'-' + h[16:20] + b'-' + h[20:], b':'.join(h[i:i + 8] for i in range(0, 32, 8))]
         if len(h) == 8:
             f.append(h[0:4] + b'-' + h[4:])
         al = []
@@ -851,6 +870,10 @@ def capture(o: dict, out: str) -> int:
             return True
         return any(m != b'' and n in m for m in models)
 
+    def text_stand_in(s):   # the placeholder host, "label" + 6 hex, or "EX" + hex of about its length
+        seed = hashlib.sha256(b'hwfx|' + s['kind'].encode() + b'|' + s.get('like', s['v']).lower()).hexdigest().encode()
+        return b'host-example' if s['kind'] == 'hostname' else (b'label' + seed[:6] if s['kind'] == 'label' else b'EX' + seed[:max(4, min(12, len(s['v']) - 2))].upper())
+
     for key, s in secrets.items():
         if s['kind'] in skip:
             continue
@@ -865,7 +888,13 @@ def capture(o: dict, out: str) -> int:
             for i, x in enumerate(fh):
                 hex_map[x] = fn[i]
         else:
-            sv = b'host-example' if s['kind'] == 'hostname' else (b'label' + seed[:6] if s['kind'] == 'label' else b'EX' + seed[:max(4, min(12, len(s['v']) - 2))].upper())
+            sv = text_stand_in(s)
+            # an md array name "<host>:<name>": the host part becomes the stand-in host; the name part is kept, unless the name is an
+            # identifier of its own (a label, a partition name, an assembled array's MD_DEVNAME): then it is that one's stand-in
+            if s.get('md') and s['v'].find(b':') > 0:
+                name = s['v'][s['v'].find(b':') + 1:]
+                ns = secrets.get(b't:' + name.lower())
+                sv = b'host-example:' + (text_stand_in(ns) if ns is not None and not ns.get('md') and ns['kind'] not in skip else name)
             tf, tsv = text_forms(s['v']), text_forms(sv)
             for i, form in enumerate(tf):
                 if form != b'' and (i == 0 or 'encodings' not in skip):
@@ -893,12 +922,16 @@ def capture(o: dict, out: str) -> int:
     text_tok_lc = {k.lower(): v for k, v in text_tok.items()}
     text_tok_l_lc = {k.lower(): v for k, v in text_tok_l.items()}
     # A short or generic LABEL ("disk", "label", "cache") is replaced, and searched for, only where a label stands: the value of a
-    # label or partlabel field of lsblk's JSON, udev's ID_FS_LABEL / ID_PART_ENTRY_NAME lines (and their _ENC forms), blkid's LABEL /
-    # LABEL_FATBOOT / PART_ENTRY_NAME lines and the by-label / by-partlabel device links. Anywhere else the same word is a field name or
+    # label or partlabel field of lsblk's JSON, udev's ID_FS_LABEL / ID_PART_ENTRY_NAME lines (and their _ENC forms) and MD_NAME /
+    # MD_DEVNAME lines, blkid's LABEL / LABEL_FATBOOT / PART_ENTRY_NAME lines, the by-label / by-partlabel device links and the md links
+    # (/dev/md/<name>, by-id/md-name-<name>). Anywhere else the same word is a field name or
     # an ordinary value (lsblk's "type": "disk") and replacing it would corrupt the file. Group 2 of each pattern is the value.
-    label_fields = [re.compile(rb'("(?:label|partlabel)"\s*:\s*")((?:[^"\\]|\\.)*)(")'), re.compile(rb'^(E: ID_(?:FS_LABEL|PART_ENTRY_NAME)(?:_ENC)?=)(.*)()$', re.M),
-                    re.compile(rb'^((?:LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)=)(.*)()$', re.M), re.compile(rb'(/by-(?:part)?label/)(\S*)()')]
-    mac_re = re.compile(rb'\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b', re.I)
+    label_fields = [re.compile(rb'("(?:label|partlabel)"\s*:\s*")((?:[^"\\]|\\.)*)(")'), re.compile(rb'^(E: (?:ID_(?:FS_LABEL|PART_ENTRY_NAME)(?:_ENC)?|MD_NAME|MD_DEVNAME)=)(.*)()$', re.M),
+                    re.compile(rb'^((?:LABEL|LABEL_FATBOOT|PART_ENTRY_NAME)=)(.*)()$', re.M), re.compile(rb'(/by-(?:part)?label/)(\S*)()'),
+                    re.compile(rb'(md-name-|/dev/md/|^S: md/)(\S*)()', re.M)]
+    # a MAC is exactly six bytes, never six bytes of a longer run; a longer run that is not a stand-in is refused below
+    mac_re = re.compile(rb'(?<!\b[0-9a-f]{2}[:-])\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b(?![:-][0-9a-f]{2}\b)', re.I)
+    long_hex_re = re.compile(rb'\b(?:[0-9a-f]{2}[:-]){6,}[0-9a-f]{2}\b', re.I)
     ip_re = re.compile(rb'\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b')
     hex_re = re.compile(b'|'.join(re.escape(x) for x in hex_map)) if hex_map else None
 
@@ -998,6 +1031,10 @@ def capture(o: dict, out: str) -> int:
                     left.append('%s: a %s identifier' % (f, s['kind']))
             if mac_re.search(t.replace(b'02:00:00:00:00:00', b'')):
                 left.append('%s: a MAC address' % f)
+            for x in long_hex_re.findall(t):
+                x = re.sub(rb'[:-]', b'', x).lower()
+                if x not in stand_in.values() and not re.match(rb'^([0-9a-f]{2})\1+$', x):
+                    left.append('%s: a run of more than six hex bytes that no rule replaced' % f)
     # the names of the files and their manifest entries (device, command, mount) are published too: an identifier in one of them (a file named
     # after a serial) is as much a leak as one in a file (short and generic values are left out: they are whole-token words, not names)
     if o['anon']:

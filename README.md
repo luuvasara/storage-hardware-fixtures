@@ -86,15 +86,19 @@ python3 tools/capture.py /tmp/my-host --id my-host --smart
 What it anonymises, in every file and in every form a value is printed in (raw, udev `\xNN`, blkid escapes, JSON, hex):
 
 - drive serials: sysfs `serial`, `vpd_pg80`, udev, `lsblk`, `smartctl`, `nvme id-ctrl` and the ids in Unraid's files;
+- PCI Device Serial Numbers (the sysfs `serial_number` of a PCI function, `ab-cd-ef-01-23-45-67-89`), in the same format;
 - WWNs, SAS addresses, NVMe EUI-64, NGUID and FGUID values, and the NVMe qualified names that carry a serial or UUID;
-- file system, partition and partition table UUIDs, labels and partition names;
+- file system, partition, partition table and md array UUIDs (udev `MD_UUID`, `MD_DEV_UUID`), labels and partition names;
+- the host part of md array names: the label of an md member and udev's `MD_NAME` read `<host>:<name>`, where the host is the machine that created the array (not always this one), so they become `host-example:<name>`; the name part gets a stand-in only when it is also a label, a partition name or the `/dev/md/` name (`MD_DEVNAME`) of an assembled array on the host, and then the same one in every place;
 - the serial numbers, UUID and asset tags in `dmidecode.txt` (the sysfs DMI serials, UUID and asset tags are not read at all);
 - the host name (the default names `Tower`, `localhost`, `truenas`, `openmediavault` and `pve` stay);
 - MAC addresses, which become `02:00:00:00:00:00`, and IPv4 addresses, which become `192.0.2.1`.
 
-A label that is short or a common word (`disk`, `cache`, `data`) is replaced only where a label stands: the `label` and `partlabel` values in `lsblk.json`, the `ID_FS_LABEL` and `ID_PART_ENTRY_NAME` lines in udev data, the `LABEL` and `PART_ENTRY_NAME` lines in `blkid.export`, and the `by-label` and `by-partlabel` links. Everywhere else the same word is a field name or an ordinary value (`"type": "disk"`) and stays. The check afterwards looks for such a label in the same places.
+Two values look like serials and stay, because they identify nothing: a value of one repeated byte (`01-01-01-01-01-01-01-01`, a vendor's fill value that every unit carries), and the serial of a USB root hub, which the kernel sets to the name of its host controller (`0000:00:14.0`), already part of every path below it.
 
-What it refuses: after the replacement it searches every file again for each value it collected, and the file names and the manifest entries as well. If one is left, or a JSON report cannot be read (so nothing can be searched for in it), it writes nothing and exits with code 3. It also stops when the output directory already exists.
+A label that is short or a common word (`disk`, `cache`, `data`) is replaced only where a label stands: the `label` and `partlabel` values in `lsblk.json`, the `ID_FS_LABEL`, `ID_PART_ENTRY_NAME`, `MD_NAME` and `MD_DEVNAME` lines in udev data, the `LABEL` and `PART_ENTRY_NAME` lines in `blkid.export`, and the `by-label`, `by-partlabel` and md (`/dev/md/<name>`, `md-name-<name>`) links. Everywhere else the same word is a field name or an ordinary value (`"type": "disk"`) and stays. The check afterwards looks for such a label in the same places.
+
+What it refuses: after the replacement it searches every file again for each value it collected, and the file names and the manifest entries as well. Every run of more than six separated hex bytes (`ab-cd-ef-01-23-45-67`) must be one of the stand-ins or a fill value, so an identifier of that shape that no rule collected is refused, not passed. If one is left, or a JSON report cannot be read (so nothing can be searched for in it), it writes nothing and exits with code 3. It also stops when the output directory already exists.
 
 Then read the result before you share it. Model names, sizes, the PCI tree and the BIOS version stay, and together they can still point to one machine. Fill in `description` in `manifest.json`, move the directory to `hosts/<id>/`, run `tests/run.sh`, and open a pull request.
 
